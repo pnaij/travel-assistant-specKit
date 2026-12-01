@@ -8,7 +8,7 @@
 - Python 3.13 + `uv`（后端）
 - Node 20+ 与 npm（前端）
 - 环境变量（后端，写入 `.env`，勿提交）：
-  - `ANTHROPIC_API_KEY`（LLM 调用）
+  - `DEEPSEEK_API_KEY`（LLM 调用）
   - `AMAP_KEY`（高德 Web 服务 API）
 - wttr.in 无需 key。
 

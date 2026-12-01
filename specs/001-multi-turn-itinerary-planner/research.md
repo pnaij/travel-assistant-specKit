@@ -4,12 +4,13 @@
 
 ## R1: LLM 接入与默认模型
 
-- **决策**: 通过 LangChain 的 chat model 抽象接入 LLM，provider 与 model 均通过
-  `ANTHROPIC_MODEL` / `OPENAI_MODEL` 等环境变量配置，默认使用
-  Anthropic Claude（Sonnet 级，`claude-sonnet-5-5`）。
-- **理由**: 行程规划需要较强的推理与多轮工具调用能力，Claude Sonnet 在成本与质量
-  间取得平衡；配置化抽象避免把单一供应商写死，符合依赖注入与可测试性要求。
-- **备选**: OpenAI GPT 系列、本地开源模型——通过 LangChain 抽象均支持，仅需改配置。
+- **决策**: 通过 LangChain 的 `langchain-deepseek` 包（`ChatDeepSeek`）接入 DeepSeek，
+  默认模型 `deepseek-chat`；provider 与 model 通过 `DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL`
+  环境变量配置。
+- **理由**: DeepSeek 提供 OpenAI 兼容的对话接口，成本较低且中文能力强，契合中文旅行
+  助手场景；保留 LangChain 抽象便于测试注入 fake 并在后续切换供应商。
+- **备选**: Anthropic Claude、OpenAI GPT、本地开源模型——通过 LangChain 抽象均支持，
+  仅需改配置与依赖包。
 
 ## R2: LangGraph 编排模式
 
@@ -61,7 +62,7 @@
 
 ## R8: 依赖清单
 
-- 后端：`langchain-core`、`langgraph`、`langchain-anthropic`、`fastapi`、`uvicorn`、
+- 后端：`langchain-core`、`langgraph`、`langchain-deepseek`、`fastapi`、`uvicorn`、
   `httpx`、`pydantic`；开发：`pytest`、`pytest-cov`、`ruff`、`mypy`。
 - 前端：React、Vite、TypeScript；测试：Vitest、React Testing Library。
 - 均锁定版本范围，符合章程依赖策略。
