@@ -9,6 +9,25 @@ wheels/
 # Virtual environments
 .venv
 
-# kit
+# Secrets & runtime data
+.env
+data/
+
+# Python tool caches
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# OS
+.DS_Store
+
 .claude/*
 .specify/*

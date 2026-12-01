@@ -34,12 +34,12 @@ testing of each story.
 
 **Purpose**: Project initialization, tooling, and scaffolding
 
-- [ ] T001 Add backend dev tooling to `pyproject.toml`: `ruff`, `mypy`, `pytest`,
+- [X] T001 Add backend dev tooling to `pyproject.toml`: `ruff`, `mypy`, `pytest`,
   `pytest-cov`, plus `ruff`/`mypy`/`pytest` config and coverage thresholds (business ≥90%,
   overall ≥80%) per constitution
-- [ ] T002 [P] Scaffold React + Vite + TypeScript app in `frontend/` with ESLint and strict
+- [X] T002 [P] Scaffold React + Vite + TypeScript app in `frontend/` with ESLint and strict
   `tsconfig.json`
-- [ ] T003 [P] Add `.env.example` documenting `DEEPSEEK_API_KEY`, `AMAP_KEY`, and optional
+- [X] T003 [P] Add `.env.example` documenting `DEEPSEEK_API_KEY`, `AMAP_KEY`, and optional
   model overrides; extend `.gitignore` to exclude `data/` and `.env`
 
 ---
@@ -52,36 +52,36 @@ testing of each story.
 
 ### Tests for Foundational (write FIRST, ensure they FAIL)
 
-- [ ] T004 [P] Contract test for JSONL event record schema in `tests/contract/test_events.py`
+- [X] T004 [P] Contract test for JSONL event record schema in `tests/contract/test_events.py`
   (cite `contracts/events.md`: `seq`/`ts`/`event`/`payload` shape and event types)
-- [ ] T005 [P] Contract test for API error response format in
+- [X] T005 [P] Contract test for API error response format in
   `tests/contract/test_api_errors.py` (cite `contracts/api.md` error format + status codes)
-- [ ] T006 [P] Integration test for JSONL append + replay round-trip in
+- [X] T006 [P] Integration test for JSONL append + replay round-trip in
   `tests/integration/test_jsonl_storage.py` (sequence monotonicity + unknown-event skip)
 
 ### Implementation for Foundational
 
-- [ ] T007 [P] Env config module in `src/travel_assistant_speckit/config.py`: read secrets
+- [X] T007 [P] Env config module in `src/travel_assistant_speckit/config.py`: read secrets
   via env only, never log them (cite data-model.md security note + constitution)
-- [ ] T008 [P] Structured JSON logging helper in `src/travel_assistant_speckit/logging.py`:
+- [X] T008 [P] Structured JSON logging helper in `src/travel_assistant_speckit/logging.py`:
   log only `conversation_id`, event type, and timestamps — never message bodies or PII
   (FR-011)
-- [ ] T009 [P] Exception hierarchy in `src/travel_assistant_speckit/exceptions.py` (explicit,
+- [X] T009 [P] Exception hierarchy in `src/travel_assistant_speckit/exceptions.py` (explicit,
   no silent swallow per constitution)
-- [ ] T010 [P] `Conversation` + `Message` pydantic models in
+- [X] T010 [P] `Conversation` + `Message` pydantic models in
   `src/travel_assistant_speckit/models/conversation.py` — enforce
   `Conversation.id` (unique/immutable), `Conversation.status` (enum `active|saved`),
   `Conversation.created_at`/`Conversation.updated_at` (required),
   `Message.id` (unique), `Message.conversation_id` (required), `Message.role` (enum
   `user|assistant|system`), `Message.content` (non-empty), `Message.created_at` (required)
   per data-model.md
-- [ ] T011 JSONL storage in `src/travel_assistant_speckit/storage/jsonl.py`: append-only
+- [X] T011 JSONL storage in `src/travel_assistant_speckit/storage/jsonl.py`: append-only
   write + replay reading (depends T010, T007; cite `contracts/events.md` + data-model.md
   replay rules)
-- [ ] T012 [P] LLM service interface + provider config in
+- [X] T012 [P] LLM service interface + provider config in
   `src/travel_assistant_speckit/services/llm.py` (LangChain `ChatDeepSeek` abstraction;
   fake lives in `tests/conftest.py` for DI per research.md R1)
-- [ ] T013 FastAPI app skeleton + error handler + CORS in
+- [X] T013 FastAPI app skeleton + error handler + CORS in
   `src/travel_assistant_speckit/api/app.py` (cite `contracts/api.md` error format)
   (depends T009)
 
@@ -98,19 +98,19 @@ testing of each story.
 
 ### Tests for User Story 1 (write FIRST, ensure they FAIL) ⚠️
 
-- [ ] T014 [P] [US1] Integration test for collect→clarify→generate agent flow using FakeLLM +
+- [X] T014 [P] [US1] Integration test for collect→clarify→generate agent flow using FakeLLM +
   fake weather/map in `tests/integration/test_itinerary_generation.py`
-- [ ] T015 [P] [US1] Contract test for `POST /conversations` + `POST
+- [X] T015 [P] [US1] Contract test for `POST /conversations` + `POST
   /conversations/{id}/messages` in `tests/contract/test_api_messages.py` (cite
   `contracts/api.md`)
-- [ ] T016 [P] [US1] Unit test for clarification logic (FR-003 missing fields, FR-004
+- [X] T016 [P] [US1] Unit test for clarification logic (FR-003 missing fields, FR-004
   contradictions) in `tests/unit/test_clarify.py`
-- [ ] T017 [P] [US1] Unit test for off-topic input routing (FR-010: 闲聊/无关输入得体回应
+- [X] T017 [P] [US1] Unit test for off-topic input routing (FR-010: 闲聊/无关输入得体回应
   并引导回主线) in `tests/unit/test_off_topic.py`
 
 ### Implementation for User Story 1
 
-- [ ] T018 [P] [US1] `Itinerary`/`DayPlan`/`Activity`/`Preference` pydantic models in
+- [X] T018 [P] [US1] `Itinerary`/`DayPlan`/`Activity`/`Preference` pydantic models in
   `src/travel_assistant_speckit/models/itinerary.py` — enforce
   `Itinerary.id` (unique), `Itinerary.destination` (non-empty), `Itinerary.start_date`
   (required), `Itinerary.end_date >= start_date`, `Itinerary.travelers >= 1`,
@@ -118,22 +118,22 @@ testing of each story.
   itinerary date range), `Activity.name` (non-empty), `Activity.type` (enum),
   `Activity.end_time >= start_time`, `Preference.pace` (enum), `Preference.budget >= 0`
   per data-model.md
-- [ ] T019 [P] [US1] Weather service (wttr.in) serving FR-012 in
+- [X] T019 [P] [US1] Weather service (wttr.in) serving FR-012 in
   `src/travel_assistant_speckit/services/weather.py`: `httpx` client, 5s timeout, graceful
   degrade (cite research.md R3)
-- [ ] T020 [P] [US1] Map service (Amap) serving FR-012 in
+- [X] T020 [P] [US1] Map service (Amap) serving FR-012 in
   `src/travel_assistant_speckit/services/map.py`: geocode/POI/distance via `AMAP_KEY`,
   timeout + degrade (cite research.md R4)
-- [ ] T021 [US1] LangGraph state machine (`collect_info → clarify → generate`) in
+- [X] T021 [US1] LangGraph state machine (`collect_info → clarify → generate`) in
   `src/travel_assistant_speckit/agents/graph.py` (depends T010, T018, T012, T019, T020)
-- [ ] T022 [US1] Off-topic guard (FR-010) in the graph routing in
+- [X] T022 [US1] Off-topic guard (FR-010) in the graph routing in
   `src/travel_assistant_speckit/agents/graph.py` (depends T021)
-- [ ] T023 [US1] API routes for create conversation + send message in
+- [X] T023 [US1] API routes for create conversation + send message in
   `src/travel_assistant_speckit/api/routes.py` (depends T013, T021, T011)
-- [ ] T024 [US1] Frontend chat UI + API client + main conversation page in
+- [X] T024 [US1] Frontend chat UI + API client + main conversation page in
   `frontend/src/components/ChatThread.tsx`, `frontend/src/services/api.ts`,
   `frontend/src/pages/ConversationPage.tsx`
-- [ ] T025 [US1] Frontend tests for chat flow with mocked API client in `frontend/tests/`
+- [X] T025 [US1] Frontend tests for chat flow with mocked API client in `frontend/tests/`
 
 **Checkpoint**: US1 (MVP) fully functional and independently testable
 
@@ -149,16 +149,16 @@ testing of each story.
 
 ### Tests for User Story 2 (write FIRST, ensure they FAIL) ⚠️
 
-- [ ] T026 [P] [US2] Integration test for itinerary revision (add/remove/change days) with
+- [X] T026 [P] [US2] Integration test for itinerary revision (add/remove/change days) with
   FakeLLM in `tests/integration/test_itinerary_revision.py`
-- [ ] T027 [P] [US2] Unit test for revision diff reporting + budget/day conflict handling
+- [X] T027 [P] [US2] Unit test for revision diff reporting + budget/day conflict handling
   (FR-009) in `tests/unit/test_revision.py`
 
 ### Implementation for User Story 2
 
-- [ ] T028 [US2] Revise node in LangGraph (modify itinerary + produce diff summary) in
+- [X] T028 [US2] Revise node in LangGraph (modify itinerary + produce diff summary) in
   `src/travel_assistant_speckit/agents/revise.py` (depends T021)
-- [ ] T029 [US2] Frontend itinerary rendering + change/diff highlight in
+- [X] T029 [US2] Frontend itinerary rendering + change/diff highlight in
   `frontend/src/components/ItineraryView.tsx` (depends T024)
 
 **Checkpoint**: US1 + US2 both work independently
@@ -173,20 +173,20 @@ testing of each story.
 
 ### Tests for User Story 3 (write FIRST, ensure they FAIL) ⚠️
 
-- [ ] T030 [P] [US3] Contract test for save/view/export endpoints in
+- [X] T030 [P] [US3] Contract test for save/view/export endpoints in
   `tests/contract/test_api_itinerary.py` (cite `contracts/api.md`)
-- [ ] T031 [P] [US3] Integration test for save → replay → view round-trip in
+- [X] T031 [P] [US3] Integration test for save → replay → view round-trip in
   `tests/integration/test_save_view.py`
 
 ### Implementation for User Story 3
 
-- [ ] T032 [US3] Save node + `itinerary.saved` event emission in
+- [X] T032 [US3] Save node + `itinerary.saved` event emission in
   `src/travel_assistant_speckit/agents/save.py` (depends T021, T011)
-- [ ] T033 [US3] API routes for GET itinerary / POST save / GET conversation / GET export in
+- [X] T033 [US3] API routes for GET itinerary / POST save / GET conversation / GET export in
   `src/travel_assistant_speckit/api/routes.py` (depends T023)
-- [ ] T034 [US3] Itinerary text/Markdown export formatter in
+- [X] T034 [US3] Itinerary text/Markdown export formatter in
   `src/travel_assistant_speckit/services/export.py` (depends T018)
-- [ ] T035 [US3] Frontend save/export buttons + history view in
+- [X] T035 [US3] Frontend save/export buttons + history view in
   `frontend/src/components/ItineraryActions.tsx` (depends T029)
 
 **Checkpoint**: All user stories independently functional
@@ -197,12 +197,12 @@ testing of each story.
 
 **Purpose**: Cross-cutting quality, compliance, and validation
 
-- [ ] T036 [P] Add docstrings to all public modules/functions (constitution principle 5);
+- [X] T036 [P] Add docstrings to all public modules/functions (constitution principle 5);
   update `README.md` with setup + run instructions
-- [ ] T037 Run `quickstart.md` end-to-end validation and quality gates: `ruff check` +
+- [X] T037 Run `quickstart.md` end-to-end validation and quality gates: `ruff check` +
   `mypy src` + `pytest --cov` (backend), `npm run lint` + `tsc --noEmit` + `npm test`
   (frontend); confirm coverage thresholds
-- [ ] T038 [P] Contract test sweep: ensure every endpoint in `contracts/api.md` and event type
+- [X] T038 [P] Contract test sweep: ensure every endpoint in `contracts/api.md` and event type
   in `contracts/events.md` is covered by a contract test
 
 ---

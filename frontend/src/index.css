@@ -1,0 +1,15 @@
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px;
+  color: #1a1a1a;
+}
+
+.chat-thread .message {
+  margin: 8px 0;
+}
+
+.chat-thread .message.assistant strong {
+  color: #1d4ed8;
+}

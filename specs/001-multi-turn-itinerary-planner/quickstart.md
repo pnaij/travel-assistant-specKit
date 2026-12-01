@@ -17,7 +17,7 @@
 ```bash
 # 后端
 uv sync
-uv run uvicorn travel_assistant_speckit.api.app:app --reload
+uv run uvicorn --factory travel_assistant_speckit.api.app:create_app --reload
 
 # 前端（另开终端）
 cd frontend
@@ -72,7 +72,7 @@ npm run dev
 
 ```bash
 # 后端
-uv run ruff check . && uv run mypy src && uv run pytest --cov
+uv run ruff check . && uv run mypy src && uv run pytest --cov --cov-fail-under=80
 
 # 前端
 cd frontend && npm run lint && npx tsc --noEmit && npm test
