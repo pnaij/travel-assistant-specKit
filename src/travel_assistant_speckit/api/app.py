@@ -14,7 +14,7 @@ from ..config import Settings, get_settings
 from ..exceptions import ConflictError, ConversationNotFoundError, TravelAssistantError
 from ..services.llm import ChatModel, build_llm
 from ..services.map import AmapService, MapService
-from ..services.weather import WeatherService, WttrInWeather
+from ..services.weather import QWeatherWeather, WeatherService
 from ..storage.jsonl import JsonlStore
 from .routes import create_router
 
@@ -36,8 +36,12 @@ def create_app(
     """Build the FastAPI app, injecting real or fake dependencies."""
     settings = settings or get_settings()
     store = store or JsonlStore(Path(settings.data_dir) / "conversations")
-    llm = llm or build_llm(settings.deepseek_api_key, settings.deepseek_model)
-    weather = weather or WttrInWeather()
+    llm = llm or build_llm(
+        settings.deepseek_api_key,
+        settings.deepseek_model,
+        settings.deepseek_base_url,
+    )
+    weather = weather or QWeatherWeather(settings.qweather_api_key, settings.qweather_base_url)
     map_service = map_service or AmapService(settings.amap_key)
     planner = TravelPlanner(llm=llm, weather=weather, map_service=map_service)
 

@@ -18,6 +18,8 @@ class Settings:
     deepseek_model: str
     deepseek_base_url: str
     amap_key: str
+    qweather_api_key: str
+    qweather_base_url: str
     data_dir: str
 
     @classmethod
@@ -27,6 +29,8 @@ class Settings:
             deepseek_model=os.getenv("DEEPSEEK_MODEL", "deepseek-chat"),
             deepseek_base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
             amap_key=os.getenv("AMAP_KEY", ""),
+            qweather_api_key=os.getenv("QWEATHER_API_KEY", ""),
+            qweather_base_url=os.getenv("QWEATHER_BASE_URL", ""),
             data_dir=os.getenv("DATA_DIR", "data"),
         )
 

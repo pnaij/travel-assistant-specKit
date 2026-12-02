@@ -1,0 +1,51 @@
+:root {
+  /* Colour — one ground, one ink, one accent (teal, used on identity only) */
+  --color-ground: #f6f7f8;
+  --color-surface: #ffffff;
+  --color-surface-alt: #eef1f3;
+  --color-border: #e5e7eb;
+  --color-rule: #f0f0f0;
+
+  --color-text: #111111;
+  --color-text-muted: #5f6368;
+  --color-text-faint: #6b6b6b;
+
+  --color-primary: #0f766e;
+  --color-primary-strong: #0b5d57;
+  --color-primary-ink: #ffffff;
+  --color-ink: #111827;
+
+  --color-danger: #c4242a;
+  --color-danger-soft: #ffedea;
+  --color-danger-ink: #831c1e;
+  --color-success: #247b50;
+  --color-success-soft: #dcfae5;
+  --color-success-ink: #04250e;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* Type */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 15px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+
+  /* Radius — bimodal: tight controls, soft cards */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Shadow — floats only (toast), never resting cards */
+  --shadow-float: 0 2px 8px rgba(17, 24, 39, 0.1);
+
+  --max-width: 720px;
+}

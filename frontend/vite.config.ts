@@ -5,10 +5,11 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      "/conversations": "http://127.0.0.1:8000",
+      "/conversations": "http://127.0.0.1:8001",
     },
   },
   test: {
     environment: "jsdom",
+    setupFiles: ["./tests/setup.ts"],
   },
 });

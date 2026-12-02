@@ -4,7 +4,7 @@
 日期、人数与偏好，生成并迭代行程草稿，支持保存、查看与导出。
 
 - 后端：Python 3.13 + FastAPI + LangChain/LangGraph，LLM 默认 DeepSeek
-- 天气：wttr.in（免 key）；地图：高德 Web 服务 API
+- 天气：和风天气（QWeather）；地图：高德 Web 服务 API
 - 对话持久化：JSONL（append-only，`data/conversations/{id}.jsonl`）
 - 前端：React + Vite + TypeScript
 
@@ -30,6 +30,8 @@ tests/            # 后端测试（unit / integration / contract）
 ```bash
 DEEPSEEK_API_KEY=...
 AMAP_KEY=...
+QWEATHER_API_KEY=...
+QWEATHER_BASE_URL=...
 ```
 
 ### 后端

@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from helpers import EXTRACT_COMPLETE, GENERATED_ITINERARY
+from helpers import DECIDE_GENERATE, GENERATED_RESPONSE_JSON
 
 
 def test_send_message_generates_itinerary(make_client):
-    import json
-
     responses = {
-        "行程要素": json.dumps(GENERATED_ITINERARY, ensure_ascii=False),
-        "我计划去东京玩": EXTRACT_COMPLETE,
+        "行程要素": GENERATED_RESPONSE_JSON,
+        "我计划去东京玩": DECIDE_GENERATE,
     }
     client, _ = make_client(responses)
 

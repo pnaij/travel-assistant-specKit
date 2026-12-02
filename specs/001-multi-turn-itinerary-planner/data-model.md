@@ -100,3 +100,38 @@
 - FR-004: `end_date < start_date` 或日期与天数不一致 → 判定为矛盾，触发 `clarify`。
 - FR-009: 修改导致总预算/天数越界 → 触发冲突提示并给替代方案。
 - JSONL 事件序号单调递增，重放时校验会话 ID 一致，异常则记录日志并停止该会话重放。
+
+## 前端 UI 状态（补充）
+
+前端 `ConversationPage` 的状态不改变后端领域模型，仅描述界面呈现。
+
+| 状态 | 类型 | 说明 |
+|------|------|------|
+| conversationId | string \| null | 当前会话 |
+| messages | Message[] | 消息列表（与后端 Message 对齐） |
+| itinerary | Itinerary \| null | 当前行程草稿（对齐后端 Itinerary） |
+| draft | string | 未发送的输入 |
+| isLoading | boolean | 是否等待助手回复 |
+| error | string \| null | 可读错误提示（不含原始异常） |
+| toasts | ToastItem[] | 轻量反馈队列 |
+
+约束：`isLoading` 为 true 时输入禁用；`itinerary` 仅在 `sendMessage` 返回非空时更新；
+`error` 由 API 层映射而来，不含堆栈与敏感信息。
+
+## Agent 工作状态（补充）
+
+单轮决策的工作状态与结构化输出（模型↔代码契约详见 [contracts/agent.md](./contracts/agent.md)）。
+
+| 状态 | 类型 | 说明 |
+|------|------|------|
+| facts | dict[str, Any] | 已收集的行程要素（destination/start_date/end_date/travelers/interests/pace/budget） |
+| itinerary | Itinerary \| null | 当前行程草稿 |
+| user_input | str | 本轮用户消息 |
+| reply | str | 展示给用户、模型生成的回复 |
+| action | enum | `ask` / `generate` / `revise` / `save` / `off_topic` |
+| conflict | str \| null | 护栏检测到的矛盾描述 |
+
+`slots`（decide 输出、待合并到 facts）字段与 `facts` 同构，仅含本轮新确认的键。
+
+约束：`action` 受 `validate` 护栏约束——FR-003 缺失、FR-004 矛盾、FR-009 越界时，`action`
+强制为 `ask` 且 `reply` 替换为确定性纠正文案；其余情况 `reply` 全部来自模型。

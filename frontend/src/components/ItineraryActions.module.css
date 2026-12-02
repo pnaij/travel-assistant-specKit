@@ -1,0 +1,26 @@
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  flex: none;
+}
+
+.secondary {
+  flex: 1;
+  height: 36px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--color-surface-alt);
+}
+
+.secondary:disabled {
+  color: var(--color-text-faint);
+  cursor: not-allowed;
+}

@@ -10,7 +10,7 @@ class FakeChatModel:
     """Canned LLM replies keyed by a marker in the system or user message.
 
     Keys are matched against the system prompt first (distinguishing
-    extract / generate / revise), then against the latest user message.
+    decide / generate / revise), then against the latest user message.
     Longest keys win within each pass.
     """
 
@@ -36,10 +36,10 @@ class FakeChatModel:
 class RecordingWeather:
     def __init__(self, result: dict[str, Any] | None = None) -> None:
         self.result = result
-        self.calls: list[str] = []
+        self.calls: list[tuple[float, float]] = []
 
-    def current(self, location: str) -> dict[str, Any] | None:
-        self.calls.append(location)
+    def current(self, coordinates: tuple[float, float]) -> dict[str, Any] | None:
+        self.calls.append(coordinates)
         return self.result
 
 
@@ -59,26 +59,36 @@ def _json(obj: dict[str, Any]) -> str:
     return json.dumps(obj, ensure_ascii=False)
 
 
-EXTRACT_COMPLETE = _json(
+# decide-node outputs (model decision: action + natural reply + slots).
+DECIDE_GENERATE = _json(
     {
-        "intent": "plan",
-        "destination": "东京",
-        "start_date": "2026-12-10",
-        "end_date": "2026-12-12",
-        "travelers": 2,
-        "interests": ["美食"],
-        "pace": "balanced",
-        "budget": None,
+        "action": "generate",
+        "reply": "好的，这就为你安排行程。",
+        "slots": {
+            "destination": "东京",
+            "start_date": "2026-12-10",
+            "end_date": "2026-12-12",
+            "travelers": 2,
+            "interests": ["美食"],
+            "pace": "balanced",
+        },
     }
 )
 
-EXTRACT_INCOMPLETE = _json({"intent": "plan", "destination": "东京", "travelers": 2})
+DECIDE_INCOMPLETE = _json(
+    {
+        "action": "ask",
+        "reply": "请问您的出发日期是什么？",
+        "slots": {"destination": "东京", "travelers": 2},
+    }
+)
 
-EXTRACT_OFF_TOPIC = _json({"intent": "off_topic"})
+DECIDE_OFF_TOPIC = _json({"action": "off_topic", "reply": "我们先回到行程规划吧。", "slots": {}})
 
-EXTRACT_REVISE = _json({"intent": "revise"})
+DECIDE_REVISE = _json({"action": "revise", "reply": "好的，我来修改。", "slots": {}})
 
-EXTRACT_SAVE = _json({"intent": "save"})
+DECIDE_SAVE = _json({"action": "save", "reply": "好的，这就为你保存。", "slots": {}})
+
 
 GENERATED_ITINERARY: dict[str, Any] = {
     "destination": "东京",
@@ -112,4 +122,6 @@ GENERATED_ITINERARY: dict[str, Any] = {
     "status": "draft",
 }
 
-GENERATED_ITINERARY_JSON = _json(GENERATED_ITINERARY)
+# generate-node output: the itinerary plus the model's natural summary.
+GENERATED_RESPONSE = {**GENERATED_ITINERARY, "reply": "这是为你规划的东京三日行程。"}
+GENERATED_RESPONSE_JSON = _json(GENERATED_RESPONSE)

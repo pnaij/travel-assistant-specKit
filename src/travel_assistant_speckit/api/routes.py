@@ -50,7 +50,7 @@ def _send_message(conversation_id: UUID, body: MessageIn, request: Request) -> d
 
     itinerary = result.get("itinerary")
     if itinerary is not None:
-        if result.get("intent") == "save":
+        if result.get("action") == "save":
             store.append_save(conversation_id, itinerary.id)
         else:
             store.append_itinerary(conversation_id, itinerary)
