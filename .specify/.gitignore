@@ -11,6 +11,16 @@ extensions/*/local-config.yml
 # Per-machine extension install registry (installed_at / manifest_hash / source).
 extensions/.registry
 
+# Install-time integration manifests with integrity hashes (regenerated per machine).
+integrations/claude.manifest.json
+integrations/speckit.manifest.json
+
+# Per-machine workflow registry (installed_at / updated_at).
+workflows/workflow-registry.json
+
+# Constitution template hash snapshot.
+memory/.constitution-template.json
+
 # Executable adapter packages and their per-checkout provenance registry.
 # Execution consent is stored separately in the user's local trust registry.
 integrations/packages/
