@@ -1,0 +1,16 @@
+# macOS
+.DS_Store
+
+# Node.js
+node_modules/
+dist/
+build/
+*.log
+
+# 环境变量与密钥
+.env
+.env.*
+!.env.example
+
+# 测试与覆盖率产物
+coverage/
