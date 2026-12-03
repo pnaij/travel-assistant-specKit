@@ -1,16 +1,23 @@
-# macOS
+# ── 编辑器与 IDE ─────────────────────────────────────────────
+.idea/
+.vscode/
+*.code-workspace
+.cursor/
+*.swp
+*.swo
+*~
+
+# ── 操作系统 ────────────────────────────────────────────────
 .DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+Desktop.ini
 
-# Node.js
+# ── Node.js 依赖 ────────────────────────────────────────────
+# 递归匹配：覆盖根目录的 biome 依赖，以及 frontend/ backend/ 的依赖。
 node_modules/
-dist/
-build/
-*.log
 
-# 环境变量与密钥
-.env
-.env.*
-!.env.example
-
-# 测试与覆盖率产物
-coverage/
+# ── Claude Code 本地状态与技能 ─────────────────────────────
+.claude/
