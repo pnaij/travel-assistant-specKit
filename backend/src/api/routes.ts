@@ -4,6 +4,7 @@ import type { Agent, AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Itinerary } from "../domain/types.js";
 import type { EncryptedStore } from "../storage/index.js";
 import { runTurn } from "../services/itinerary/itinerary.service.js";
+import { stripItineraryFence } from "../services/itinerary/itinerary.service.js";
 import type { ItineraryService } from "../services/itinerary/itinerary.service.js";
 import { badRequest, notFound } from "./errors.js";
 import { normalizeTripSeed } from "../agent/context.js";
@@ -37,7 +38,7 @@ function projectMessages(messages: AgentMessage[]) {
     .filter((m) => m.role === "user" || m.role === "assistant")
     .map((m) => ({
       role: m.role as "user" | "assistant",
-      text: messageText(m),
+      text: stripItineraryFence(messageText(m)),
       ts: new Date(m.timestamp).toISOString(),
     }));
 }
