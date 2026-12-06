@@ -159,3 +159,105 @@ td {
     --border: #2a2f3a;
   }
 }
+/* ===== Markdown 渲染（frontend-bug-3） ===== */
+.message-body.markdown-body {
+  /* markdown 输出由 react-markdown 形成 p/ul/strong/pre 等子元素，复用 message-body 容器 */
+  line-height: 1.65;
+}
+
+.message-body.markdown-body .markdown > *:first-child {
+  margin-top: 0;
+}
+
+.message-body.markdown-body .markdown > *:last-child {
+  margin-bottom: 0;
+}
+
+.message-body.markdown-body p {
+  margin: 0 0 0.6em;
+}
+
+.message-body.markdown-body h1,
+.message-body.markdown-body h2,
+.message-body.markdown-body h3,
+.message-body.markdown-body h4 {
+  margin: 0.6em 0 0.4em;
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.message-body.markdown-body ul,
+.message-body.markdown-body ol {
+  margin: 0.4em 0 0.6em;
+  padding-left: 1.4em;
+}
+
+.message-body.markdown-body li {
+  margin: 0.15em 0;
+}
+
+.message-body.markdown-body code {
+  padding: 0.05em 0.4em;
+  background: rgba(0, 0, 0, 0.06);
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+
+.message-body.markdown-body pre {
+  background: rgba(0, 0, 0, 0.06);
+  padding: 0.6em 0.8em;
+  border-radius: 6px;
+  overflow-x: auto;
+}
+
+.message-body.markdown-body pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.message-body.markdown-body strong {
+  font-weight: 600;
+}
+
+/* ===== 行程卡片头部操作按钮 ===== */
+.itinerary-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.itinerary-title {
+  margin: 0;
+}
+
+.itinerary-actions {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.icon-button {
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.icon-button:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.icon-button.danger {
+  border-color: #dc2626;
+  color: #dc2626;
+}
+
+.itinerary-collapsed .itinerary-budget {
+  margin-bottom: 0;
+}

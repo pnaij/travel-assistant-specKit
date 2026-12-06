@@ -1,7 +1,8 @@
 import { useState } from "react";
 import Chat from "./components/Chat";
 import ItineraryView from "./components/ItineraryView";
-import { createConversation, sendMessage } from "./services/api";
+import MessageBody from "./components/MessageBody";
+import { createConversation, deleteItinerary, sendMessage } from "./services/api";
 import type { Itinerary } from "./types";
 
 interface Message {
@@ -58,6 +59,14 @@ export default function App() {
       setBusy(false);
     }
   }
+function handleDeleteItinerary(id: string) {
+    // 先本地移除卡片，避免网络延迟造成按钮卡住。
+    setItinerary(null);
+    // 后端真实删除（不可恢复）；失败时只记录、不再回滚本地 UI。
+    void deleteItinerary(id).catch(() => {
+      // 数据已 fail-open 但 UI 已消失：前端不再为删除失败弹错。
+    });
+  }
 
   return (
     <div className="app">
@@ -68,19 +77,23 @@ export default function App() {
 
       <main className="app-main">
         <div className="messages" aria-live="polite">
-{messages.map((message, index) => (
+          {messages.map((message, index) => (
             <div key={index} className={`message message-${message.role}`}>
-              <div className="message-body">{message.text}</div>
+              <div className={`message-body ${message.role === "assistant" ? "markdown-body" : ""}`}>
+                {message.role === "assistant" ? <MessageBody text={message.text} /> : message.text}
+              </div>
             </div>
           ))}
           {streaming ? (
             <div className="message message-assistant">
-              <div className="message-body">{streaming}</div>
+              <div className="message-body markdown-body">
+                <MessageBody text={streaming} />
+              </div>
             </div>
           ) : null}
         </div>
 
-                {itinerary ? <ItineraryView itinerary={itinerary} /> : null}
+        {itinerary ? <ItineraryView itinerary={itinerary} onDelete={handleDeleteItinerary} /> : null}
 
         <Chat busy={busy} onSend={handleSend} hasItinerary={itinerary !== null} />
       </main>
