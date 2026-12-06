@@ -4,12 +4,12 @@ import type { Agent, AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Itinerary } from "../domain/types.js";
 import type { EncryptedStore } from "../storage/index.js";
 import { runTurn } from "../services/itinerary/itinerary.service.js";
-import { stripItineraryFence } from "../services/itinerary/itinerary.service.js";
 import type { ItineraryService } from "../services/itinerary/itinerary.service.js";
 import { badRequest, notFound } from "./errors.js";
+import { normalizeTripSeed } from "../agent/context.js";
 
 export interface RouteDeps {
-  createAgent: (opts: { continuationItinerary?: Itinerary | null }) => Agent;
+  createAgent: (opts: { continuationItinerary?: Itinerary | null; tripSeed?: import("../agent/context.js").TripSeed | null }) => Agent;
   itineraryService: ItineraryService;
   store: EncryptedStore;
 }
@@ -37,7 +37,7 @@ function projectMessages(messages: AgentMessage[]) {
     .filter((m) => m.role === "user" || m.role === "assistant")
     .map((m) => ({
       role: m.role as "user" | "assistant",
-      text: stripItineraryFence(messageText(m)),
+      text: messageText(m),
       ts: new Date(m.timestamp).toISOString(),
     }));
 }
@@ -60,7 +60,7 @@ export function createRouter(deps: RouteDeps): Router {
         continuation = loaded;
       }
 
-      const agent = deps.createAgent({ continuationItinerary: continuation });
+      const agent = deps.createAgent({ continuationItinerary: continuation, tripSeed: normalizeTripSeed(body) });
       conversations.set(id, { id, agent, itineraryId });
       res.status(201).json({ conversationId: id });
     } catch (err) {

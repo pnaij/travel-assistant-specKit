@@ -9,6 +9,7 @@ import { createAmapClient } from "./services/amap/amap.js";
 import { createQWeatherClient } from "./services/qweather/qweather.js";
 import { createTools } from "./agent/tools/index.js";
 import { createTravelAgent } from "./agent/agent.js";
+import type { TripSeed } from "./agent/context.js";
 import { createItineraryService } from "./services/itinerary/itinerary.service.js";
 import { createRouter } from "./api/routes.js";
 import { errorHandler } from "./api/errors.js";
@@ -33,12 +34,13 @@ export function buildApp(options: BuildAppOptions): Express {
   const store = createEncryptedStore({ dataDir: env.dataDir, keyBase64: env.travelEncryptionKey });
   const itineraryService = createItineraryService(store);
 
-  const createAgent = (opts: { continuationItinerary?: Itinerary | null }) =>
+  const createAgent = (opts: { continuationItinerary?: Itinerary | null; tripSeed?: TripSeed | null }) =>
     createTravelAgent({
       models,
       model,
       tools,
       continuationItinerary: opts.continuationItinerary,
+      tripSeed: opts.tripSeed,
     });
 
   const app = express();
