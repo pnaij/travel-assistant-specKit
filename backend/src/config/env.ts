@@ -9,6 +9,8 @@ export interface Env {
   deepseekModel: string;
   amapKey: string;
   qweatherKey: string;
+  /** 和风专属 API Host，例如 `n52k5r8vdt.re.qweatherapi.com`；来自 QWEATHER_HOST_URL。 */
+  qweatherHostUrl: string;
   host: string;
   port: number;
   dataDir: string;
@@ -53,6 +55,7 @@ export function loadEnv(overrides: Partial<Env> = {}): Env {
     deepseekModel: overrides.deepseekModel ?? (read("DEEPSEEK_MODEL") || "deepseek-flash"),
     amapKey: overrides.amapKey ?? read("AMAP_KEY"),
     qweatherKey: overrides.qweatherKey ?? read("QWEATHER_KEY"),
+    qweatherHostUrl: overrides.qweatherHostUrl ?? read("QWEATHER_HOST_URL"),
     host: overrides.host ?? (read("HOST") || "127.0.0.1"),
     port: overrides.port ?? Number(read("PORT") || 3000),
     dataDir: overrides.dataDir ?? (read("DATA_DIR") || defaultDataDir),

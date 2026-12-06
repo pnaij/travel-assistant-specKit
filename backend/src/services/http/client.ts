@@ -19,6 +19,8 @@ export interface HttpClientOptions {
   defaultRetries?: number;
   baseDelayMs?: number;
   maxDelayMs?: number;
+  /** Default headers merged into every request; per-request headers override these. */
+  defaultHeaders?: Record<string, string>;
 }
 
 /** Error taxonomy from FR-009 / 宪法 III: retryable vs. non-retryable. */
@@ -64,12 +66,14 @@ export class HttpClient implements HttpClientLike {
   private readonly defaultRetries: number;
   private readonly baseDelayMs: number;
   private readonly maxDelayMs: number;
+  private readonly defaultHeaders: Record<string, string>;
 
   constructor(options: HttpClientOptions = {}) {
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? 15_000;
     this.defaultRetries = options.defaultRetries ?? 3;
     this.baseDelayMs = options.baseDelayMs ?? 250;
     this.maxDelayMs = options.maxDelayMs ?? 10_000;
+    this.defaultHeaders = options.defaultHeaders ?? {};
   }
 
   async request<T = unknown>(url: string, options: HttpRequestOptions = {}): Promise<T> {
@@ -116,7 +120,7 @@ export class HttpClient implements HttpClientLike {
     try {
       const response = await fetch(url, {
         method: options.method ?? "GET",
-        headers: { "content-type": "application/json", ...options.headers },
+        headers: { "content-type": "application/json", ...this.defaultHeaders, ...options.headers },
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
         signal: controller.signal,
       });

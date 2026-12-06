@@ -26,7 +26,7 @@ export function buildApp(options: BuildAppOptions): Express {
   const http = options.httpClient ?? new HttpClient();
 
   const amap = createAmapClient(http, env.amapKey);
-  const qweather = createQWeatherClient(http, env.qweatherKey);
+  const qweather = createQWeatherClient(http, env.qweatherKey, { apiHost: env.qweatherHostUrl });
   const tools = createTools({ amap, qweather });
 
   const { models, model } = buildModels({ deepseekModel: env.deepseekModel });

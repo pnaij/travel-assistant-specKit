@@ -44,7 +44,9 @@ export async function buildWorld() {
   const model = faux.getModel();
 
   const amap = createAmapClient(createMockHttp(amapFixture), "amap-key");
-  const qweather = createQWeatherClient(createMockHttp(qweatherFixture), "qweather-key");
+  const qweather = createQWeatherClient(createMockHttp(qweatherFixture), "qweather-key", {
+    apiHost: "https://abcxyz.qweatherapi.com",
+  });
   const tools = createTools({ amap, qweather });
 
   const store = createEncryptedStore({ dataDir: await makeTempDir(), keyBase64: TEST_KEY });
