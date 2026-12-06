@@ -4,9 +4,14 @@ import { useState } from "react";
 interface Props {
   busy: boolean;
   onSend: (text: string) => void;
+  /** 是否已有行程：有行程时把占位文案切为「继续调整行程」引导反馈。 */
+  hasItinerary?: boolean;
 }
 
-export default function Chat({ busy, onSend }: Props) {
+const REQUEST_PLACEHOLDER = "例如：去北京玩 3 天，预算 3000 元";
+const FEEDBACK_PLACEHOLDER = "继续调整行程，如：把第二天的酒店换成更便宜、离地铁近的";
+
+export default function Chat({ busy, onSend, hasItinerary = false }: Props) {
   const [value, setValue] = useState("");
 
   function handleSubmit(event: FormEvent) {
@@ -22,7 +27,7 @@ export default function Chat({ busy, onSend }: Props) {
       <input
         value={value}
         onChange={(event) => setValue(event.target.value)}
-        placeholder="例如：去北京玩 3 天，预算 3000 元"
+        placeholder={hasItinerary ? FEEDBACK_PLACEHOLDER : REQUEST_PLACEHOLDER}
         disabled={busy}
         aria-label="旅行需求"
       />

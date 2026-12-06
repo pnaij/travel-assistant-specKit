@@ -68,7 +68,7 @@ export default function App() {
 
       <main className="app-main">
         <div className="messages" aria-live="polite">
-          {messages.map((message, index) => (
+{messages.map((message, index) => (
             <div key={index} className={`message message-${message.role}`}>
               <div className="message-body">{message.text}</div>
             </div>
@@ -80,9 +80,9 @@ export default function App() {
           ) : null}
         </div>
 
-        {itinerary ? <ItineraryView itinerary={itinerary} busy={busy} onFeedback={handleSend} /> : null}
+                {itinerary ? <ItineraryView itinerary={itinerary} /> : null}
 
-        <Chat busy={busy} onSend={handleSend} />
+        <Chat busy={busy} onSend={handleSend} hasItinerary={itinerary !== null} />
       </main>
     </div>
   );

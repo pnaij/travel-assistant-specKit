@@ -23,7 +23,6 @@ const itinerary: Itinerary = {
 describe("ItineraryView", () => {
   it("按天渲染四类行程项与预算信息", () => {
     render(<ItineraryView itinerary={itinerary} />);
-
     expect(screen.getByText(/北京（2 天）/)).toBeInTheDocument();
     expect(screen.getByText("故宫")).toBeInTheDocument();
     expect(screen.getByText("🏛️ 景点")).toBeInTheDocument();
@@ -31,5 +30,12 @@ describe("ItineraryView", () => {
     expect(screen.getByText("🚇 交通")).toBeInTheDocument();
     expect(screen.getByText("🍜 餐饮")).toBeInTheDocument();
     expect(screen.getByText(/跨城大交通/)).toBeInTheDocument();
+  });
+
+  it("不含用户输入框/调整按钮（既有 frontend-bug-2 守护）", () => {
+    const { container } = render(<ItineraryView itinerary={itinerary} />);
+    expect(container.querySelectorAll("input")).toHaveLength(0);
+    expect(screen.queryByLabelText("行程反馈")).toBeNull();
+    expect(screen.queryByRole("button", { name: "调整" })).toBeNull();
   });
 });

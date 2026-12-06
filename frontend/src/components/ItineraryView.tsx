@@ -1,5 +1,4 @@
 import type { Itinerary, ItineraryItem, ItineraryItemType } from "../types";
-import FeedbackInput from "./FeedbackInput";
 
 const CATEGORY: Record<ItineraryItemType, { label: string; icon: string }> = {
   attraction: { label: "景点", icon: "🏛️" },
@@ -24,11 +23,9 @@ function formatCurrency(amount: number, currency: string): string {
 
 interface Props {
   itinerary: Itinerary;
-  busy?: boolean;
-  onFeedback?: (text: string) => void;
 }
 
-export default function ItineraryView({ itinerary, busy = false, onFeedback }: Props) {
+export default function ItineraryView({ itinerary }: Props) {
   const days = [...groupByDay(itinerary.items).entries()].sort((a, b) => a[0] - b[0]);
   const localTotal = itinerary.items.reduce((sum, item) => sum + item.cost, 0);
 
@@ -80,8 +77,6 @@ export default function ItineraryView({ itinerary, busy = false, onFeedback }: P
           </table>
         </div>
       ))}
-
-      {onFeedback ? <FeedbackInput busy={busy} onSubmit={onFeedback} /> : null}
     </section>
   );
 }
