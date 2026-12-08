@@ -1,5 +1,7 @@
 import type { FormEvent } from "react";
 import { useState } from "react";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 
 interface Props {
   busy: boolean;
@@ -23,17 +25,18 @@ export default function Chat({ busy, onSend, hasItinerary = false }: Props) {
   }
 
   return (
-    <form className="chat-input" onSubmit={handleSubmit}>
-      <input
+    <form className="flex gap-2" onSubmit={handleSubmit}>
+      <Input
         value={value}
         onChange={(event) => setValue(event.target.value)}
         placeholder={hasItinerary ? FEEDBACK_PLACEHOLDER : REQUEST_PLACEHOLDER}
         disabled={busy}
         aria-label="旅行需求"
+        className="flex-1"
       />
-      <button type="submit" disabled={busy || !value.trim()}>
+      <Button type="submit" disabled={busy || !value.trim()}>
         {busy ? "生成中…" : "发送"}
-      </button>
+      </Button>
     </form>
   );
 }
