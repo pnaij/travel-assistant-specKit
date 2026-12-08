@@ -1,5 +1,8 @@
 import { useState } from "react";
 import type { Itinerary, ItineraryItem, ItineraryItemType } from "../types";
+import { Button } from "./ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 
 const CATEGORY: Record<ItineraryItemType, { label: string; icon: string }> = {
   attraction: { label: "景点", icon: "🏛️" },
@@ -38,104 +41,108 @@ export default function ItineraryView({ itinerary, onDelete }: Props) {
   const toggleLabel = collapsed ? "展开行程" : "收起行程";
 
   return (
-    <section className={`itinerary ${collapsed ? "itinerary-collapsed" : ""}`} aria-label="行程">
-      <header className="itinerary-header">
-        <div className="itinerary-title-row">
-          <h2 className="itinerary-title">
-            行程 · {itinerary.destination}（{itinerary.days} 天）
-          </h2>
-          <div className="itinerary-actions">
-            {onDelete ? (
-              confirmingDelete ? (
-                <>
-                  <button
+    <Card asChild className="gap-4">
+      <section aria-label="行程">
+        <CardHeader className="gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <CardTitle>
+              行程 · {itinerary.destination}（{itinerary.days} 天）
+            </CardTitle>
+            <div className="flex items-center gap-2">
+              {onDelete ? (
+                confirmingDelete ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      onClick={() => {
+                        onDelete(itinerary.id);
+                        setConfirmingDelete(false);
+                      }}
+                    >
+                      确认删除
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setConfirmingDelete(false)}
+                    >
+                      取消
+                    </Button>
+                  </>
+                ) : (
+                  <Button
                     type="button"
-                    className="icon-button danger"
-                    onClick={() => {
-                      onDelete(itinerary.id);
-                      setConfirmingDelete(false);
-                    }}
+                    variant="destructive"
+                    onClick={() => setConfirmingDelete(true)}
+                    aria-label="删除行程"
                   >
-                    确认删除
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    onClick={() => setConfirmingDelete(false)}
-                  >
-                    取消
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className="icon-button"
-                  onClick={() => setConfirmingDelete(true)}
-                  aria-label="删除行程"
-                >
-                  删除行程
-                </button>
-              )
-            ) : null}
-            <button
-              type="button"
-              className="icon-button"
-              aria-expanded={!collapsed}
-              aria-label={toggleLabel}
-              onClick={() => setCollapsed((v) => !v)}
-            >
-              {toggleLabel}
-            </button>
-          </div>
-        </div>
-
-        <p className="itinerary-budget">
-          当地预算 {formatCurrency(itinerary.budget.amount, itinerary.budget.currency)}
-          {" · "}
-          当地合计 {formatCurrency(localTotal, itinerary.budget.currency)}
-        </p>
-
-        {!collapsed && itinerary.intercityTransport ? (
-          <p className="itinerary-intercity">
-            跨城大交通（{itinerary.intercityTransport.mode}）单列估算：
-            {formatCurrency(itinerary.intercityTransport.costEstimate, itinerary.budget.currency)}
-          </p>
-        ) : null}
-      </header>
-
-      {!collapsed ? (
-        <div className="itinerary-body">
-          {days.map(([day, items]) => (
-            <div key={day} className="itinerary-day">
-              <h3>第 {day} 天</h3>
-              <table>
-                <thead>
-                  <tr>
-                    <th>类型</th>
-                    <th>时段</th>
-                    <th>安排</th>
-                    <th>地点</th>
-                    <th className="cost-col">费用</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((item) => (
-                    <tr key={item.id}>
-                      <td>
-                        {CATEGORY[item.type].icon} {CATEGORY[item.type].label}
-                      </td>
-                      <td>{item.timeSlot}</td>
-                      <td>{item.name}</td>
-                      <td>{item.location}</td>
-                      <td className="cost-col">{formatCurrency(item.cost, itinerary.budget.currency)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                    删除行程
+                  </Button>
+                )
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                aria-expanded={!collapsed}
+                aria-label={toggleLabel}
+                onClick={() => setCollapsed((v) => !v)}
+              >
+                {toggleLabel}
+              </Button>
             </div>
-          ))}
-        </div>
-      ) : null}
-    </section>
+          </div>
+
+          <p className="m-0 text-sm text-muted-foreground">
+            当地预算 {formatCurrency(itinerary.budget.amount, itinerary.budget.currency)}
+            {" · "}
+            当地合计 {formatCurrency(localTotal, itinerary.budget.currency)}
+          </p>
+
+          {!collapsed && itinerary.intercityTransport ? (
+            <p className="m-0 text-sm text-muted-foreground">
+              跨城大交通（{itinerary.intercityTransport.mode}）单列估算：
+              {formatCurrency(itinerary.intercityTransport.costEstimate, itinerary.budget.currency)}
+            </p>
+          ) : null}
+        </CardHeader>
+
+        {!collapsed ? (
+          <CardContent className="space-y-4">
+            {days.map(([day, items]) => (
+              <div key={day}>
+                <h3 className="mt-0 mb-2 text-base font-semibold">第 {day} 天</h3>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>类型</TableHead>
+                      <TableHead>时段</TableHead>
+                      <TableHead>安排</TableHead>
+                      <TableHead>地点</TableHead>
+                      <TableHead className="text-right">费用</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {items.map((item) => (
+                      <TableRow key={item.id}>
+                        <TableCell>
+                          {CATEGORY[item.type].icon} {CATEGORY[item.type].label}
+                        </TableCell>
+                        <TableCell>{item.timeSlot}</TableCell>
+                        <TableCell>{item.name}</TableCell>
+                        <TableCell>{item.location}</TableCell>
+                        <TableCell className="text-right">
+                          {formatCurrency(item.cost, itinerary.budget.currency)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            ))}
+          </CardContent>
+        ) : null}
+      </section>
+    </Card>
   );
 }
