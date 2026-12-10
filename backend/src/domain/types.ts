@@ -1,5 +1,3 @@
-import type { AgentMessage } from "@earendil-works/pi-agent-core";
-
 /** 行程项类型：四类齐全（FR-001）。 */
 export type ItineraryItemType = "attraction" | "hotel" | "transport" | "dining";
 
@@ -46,6 +44,8 @@ export interface ItineraryItem {
 
 export interface Itinerary {
   id: string;
+  /** 归属用户；list/get/remove/export 均按此过滤。 */
+  userId: string;
   destination: string;
   days: number;
   budget: Budget;
@@ -63,9 +63,41 @@ export interface Feedback {
   appliedAt: string;
 }
 
+/** 两级角色：管理员与普通用户。 */
+export type Role = "admin" | "user";
+
+/** 用户账号（含不可逆口令哈希，绝不落盘明文密码）。 */
+export interface User {
+  id: string;
+  /** 规范化后唯一（去首尾空白、统一小写）。 */
+  username: string;
+  /** scrypt 哈希（含盐与参数），不可逆。 */
+  passwordHash: string;
+  role: Role;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 会话令牌（内存，不落盘）——概念说明见 data-model.md。 */
+export interface SessionToken {
+  token: string;
+  userId: string;
+  expiresAt: number;
+}
+
+/** 会话历史消息的脱敏投影（正文加密落盘前即为此形态）。 */
+export interface ConversationMessage {
+  role: "user" | "assistant";
+  text: string;
+  ts: string;
+}
+
 export interface Conversation {
   id: string;
-  /** Pi 会话消息（内存态，不落盘）。 */
-  messages: AgentMessage[];
-  itineraryId?: string;
+  /** 归属用户；仅归属用户可访问。 */
+  userId: string;
+  itineraryId: string | null;
+  messages: ConversationMessage[];
+  createdAt: string;
+  updatedAt: string;
 }

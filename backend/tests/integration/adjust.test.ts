@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
+import { describe, expect, it } from "vitest";
 import { runTurn } from "../../src/services/itinerary/itinerary.service.js";
 import type { TurnEvent } from "../../src/services/itinerary/itinerary.service.js";
 import { makeItinerary } from "../helpers.js";
@@ -7,9 +7,30 @@ import { buildWorld } from "./world.js";
 
 function updatedText(hotelName: string): string {
   const items = [
-    { day: 1, type: "attraction", name: "故宫", timeSlot: "上午", location: "北京东城区", cost: 60 },
-    { day: 1, type: "hotel", name: hotelName, timeSlot: "第 1 晚", location: "北京地铁国贸站附近", cost: 320 },
-    { day: 1, type: "dining", name: "老北京炸酱面", timeSlot: "中午", location: "北京东城区", cost: 45 },
+    {
+      day: 1,
+      type: "attraction",
+      name: "故宫",
+      timeSlot: "上午",
+      location: "北京东城区",
+      cost: 60,
+    },
+    {
+      day: 1,
+      type: "hotel",
+      name: hotelName,
+      timeSlot: "第 1 晚",
+      location: "北京地铁国贸站附近",
+      cost: 320,
+    },
+    {
+      day: 1,
+      type: "dining",
+      name: "老北京炸酱面",
+      timeSlot: "中午",
+      location: "北京东城区",
+      cost: 45,
+    },
     { day: 1, type: "transport", name: "地铁", timeSlot: "全天", location: "北京", cost: 30 },
   ];
   const json = JSON.stringify({
@@ -28,7 +49,9 @@ describe("集成（US2）：反馈 → 更新后的行程", () => {
     const initial = makeItinerary();
     await store.save(initial);
 
-    faux.setResponses([fauxAssistantMessage(updatedText("更便宜地铁酒店"), { stopReason: "stop" })]);
+    faux.setResponses([
+      fauxAssistantMessage(updatedText("更便宜地铁酒店"), { stopReason: "stop" }),
+    ]);
     // 跨会话续用：新会话解密载入历史行程作为上下文。
     const agent = makeAgent(initial);
 
@@ -37,6 +60,7 @@ describe("集成（US2）：反馈 → 更新后的行程", () => {
       agent,
       store,
       userText: "把第 1 晚的酒店换成更便宜、离地铁近的",
+      userId: initial.userId,
       existingItinerary: initial,
       emit: (event) => events.push(event),
     });

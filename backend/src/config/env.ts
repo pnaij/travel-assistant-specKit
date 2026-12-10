@@ -14,6 +14,10 @@ export interface Env {
   host: string;
   port: number;
   dataDir: string;
+  /** 首位管理员引导用户名（可选；空库时创建首位管理员）。 */
+  adminUsername: string;
+  /** 首位管理员引导密码（可选）。 */
+  adminPassword: string;
 }
 
 function read(name: string): string {
@@ -59,5 +63,7 @@ export function loadEnv(overrides: Partial<Env> = {}): Env {
     host: overrides.host ?? (read("HOST") || "127.0.0.1"),
     port: overrides.port ?? Number(read("PORT") || 3000),
     dataDir: overrides.dataDir ?? (read("DATA_DIR") || defaultDataDir),
+    adminUsername: overrides.adminUsername ?? read("ADMIN_USERNAME"),
+    adminPassword: overrides.adminPassword ?? read("ADMIN_PASSWORD"),
   };
 }
