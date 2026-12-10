@@ -5,6 +5,9 @@ export type ErrorCode =
   | "BAD_REQUEST"
   | "NOT_FOUND"
   | "VALIDATION_ERROR"
+  | "UNAUTHORIZED"
+  | "FORBIDDEN"
+  | "CONFLICT"
   | "EXTERNAL_SERVICE_ERROR"
   | "ENCRYPTION_ERROR"
   | "INTERNAL_ERROR";
@@ -35,6 +38,22 @@ export function badRequest(message: string): AppError {
   return new AppError({ code: "BAD_REQUEST", status: 400, message });
 }
 
+export function validationError(message: string): AppError {
+  return new AppError({ code: "VALIDATION_ERROR", status: 400, message });
+}
+
+export function unauthorized(message: string): AppError {
+  return new AppError({ code: "UNAUTHORIZED", status: 401, message });
+}
+
+export function forbidden(message: string): AppError {
+  return new AppError({ code: "FORBIDDEN", status: 403, message });
+}
+
+export function conflict(message: string): AppError {
+  return new AppError({ code: "CONFLICT", status: 409, message });
+}
+
 export function notFound(message: string): AppError {
   return new AppError({ code: "NOT_FOUND", status: 404, message });
 }
@@ -44,7 +63,12 @@ export function notFound(message: string): AppError {
  * `{ "error": { "code": string, "message": string } }` and logs the technical
  * detail server-side without leaking PII to clients or logs.
  */
-export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
+export function errorHandler(
+  err: unknown,
+  _req: Request,
+  res: Response,
+  _next: NextFunction,
+): void {
   if (err instanceof AppError) {
     res.status(err.status).json({ error: { code: err.code, message: err.safeMessage } });
     return;

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
 import type { Agent } from "@earendil-works/pi-agent-core";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { z } from "zod";
 import type { Itinerary, ItineraryItem, ItineraryItemType } from "../../domain/types.js";
 import type { EncryptedStore } from "../../storage/index.js";
 import { logger } from "../logging.js";
@@ -130,8 +130,12 @@ export function createFenceFilter(): FenceTokenFilter {
   };
 }
 
-/** 校验并补齐 Itinerary（id/status/时间戳/行程项 id），调整时复用既有 id 与 createdAt。 */
-export function parseAndEnrich(json: unknown, existing?: Itinerary | null): Itinerary | null {
+/** 校验并补齐 Itinerary（id/userId/status/时间戳/行程项 id），调整时复用既有 id 与 createdAt。 */
+export function parseAndEnrich(
+  json: unknown,
+  existing?: Itinerary | null,
+  userId?: string,
+): Itinerary | null {
   const parsed = itinerarySchema.safeParse(json);
   if (!parsed.success) {
     logger.warn(`行程 JSON 校验失败：${parsed.error.issues.map((i) => i.message).join("; ")}`);
@@ -160,6 +164,7 @@ export function parseAndEnrich(json: unknown, existing?: Itinerary | null): Itin
 
   return {
     id,
+    userId: existing?.userId ?? userId ?? "",
     destination: data.destination,
     days: data.days,
     budget: { amount: data.budget.amount, currency: data.budget.currency, scope: "local" },
@@ -187,6 +192,8 @@ export interface RunTurnOptions {
   agent: Agent;
   store: EncryptedStore;
   userText: string;
+  /** 当前登录用户 id，用于给产出的行程打归属。 */
+  userId: string;
   /** 若本轮属于「调整」，传入已保存的行程以复用 id/createdAt。 */
   existingItinerary?: Itinerary | null;
   emit: (event: TurnEvent) => void;
@@ -201,7 +208,7 @@ export interface TurnResult {
  * 加密落盘并发出 `itinerary` / `done` 事件（T018）。
  */
 export async function runTurn(options: RunTurnOptions): Promise<TurnResult> {
-  const { agent, store, userText, existingItinerary, emit } = options;
+  const { agent, store, userText, userId, existingItinerary, emit } = options;
   // 用容器对象承载闭包内赋值，避免 TS 控制流把闭包外读取收窄为 never。
   const state: { itinerary: Itinerary | null } = { itinerary: null };
   let failed = false;
@@ -217,7 +224,7 @@ export async function runTurn(options: RunTurnOptions): Promise<TurnResult> {
     } else if (event.type === "agent_end") {
       const finalText = extractFinalText(event.messages);
       const json = extractItineraryJson(finalText);
-      const itinerary = json ? parseAndEnrich(json, existingItinerary) : null;
+      const itinerary = json ? parseAndEnrich(json, existingItinerary, userId) : null;
       if (itinerary) {
         await store.save(itinerary);
         state.itinerary = itinerary;
@@ -250,21 +257,29 @@ export async function runTurn(options: RunTurnOptions): Promise<TurnResult> {
 }
 
 export interface ItineraryService {
-  list(): Promise<{ id: string; status: string; createdAt: string; updatedAt: string }[]>;
-  get(id: string): Promise<Itinerary | null>;
-  remove(id: string): Promise<boolean>;
+  list(
+    userId: string,
+  ): Promise<{ id: string; status: string; createdAt: string; updatedAt: string }[]>;
+  get(userId: string, id: string): Promise<Itinerary | null>;
+  remove(userId: string, id: string): Promise<boolean>;
 }
 
-/** 已保存行程的读取/列出/删除/导出（T018 / T029 / T030）。 */
+/** 已保存行程的读取/列出/删除/导出，全部按归属用户过滤（T029/T030/T022）。 */
 export function createItineraryService(store: EncryptedStore): ItineraryService {
   return {
-    async list() {
-      return store.list();
+    async list(userId) {
+      const entries = await store.list();
+      return entries
+        .filter((entry) => entry.ownerId === userId)
+        .map(({ id, status, createdAt, updatedAt }) => ({ id, status, createdAt, updatedAt }));
     },
-    async get(id) {
-      return store.load(id);
+    async get(userId, id) {
+      const itinerary = await store.load(id);
+      return itinerary && itinerary.userId === userId ? itinerary : null;
     },
-    async remove(id) {
+    async remove(userId, id) {
+      const itinerary = await store.load(id);
+      if (!itinerary || itinerary.userId !== userId) return false;
       return store.remove(id);
     },
   };

@@ -1,24 +1,33 @@
-import { randomUUID } from "node:crypto";
-import { Router } from "express";
 import type { Agent, AgentMessage } from "@earendil-works/pi-agent-core";
-import type { Itinerary } from "../domain/types.js";
-import type { EncryptedStore } from "../storage/index.js";
+import { Router } from "express";
+import { normalizeTripSeed } from "../agent/context.js";
+import type { ConversationMessage, Itinerary } from "../domain/types.js";
+import type { AuthService } from "../services/auth/auth.service.js";
 import { runTurn } from "../services/itinerary/itinerary.service.js";
 import { stripItineraryFence } from "../services/itinerary/itinerary.service.js";
 import type { ItineraryService } from "../services/itinerary/itinerary.service.js";
+import type { ConversationStore } from "../storage/conversation.store.js";
+import type { EncryptedStore } from "../storage/index.js";
+import { getCurrentUser, requireAuth } from "./auth.middleware.js";
 import { badRequest, notFound } from "./errors.js";
-import { normalizeTripSeed } from "../agent/context.js";
 
 export interface RouteDeps {
-  createAgent: (opts: { continuationItinerary?: Itinerary | null; tripSeed?: import("../agent/context.js").TripSeed | null }) => Agent;
+  createAgent: (opts: {
+    continuationItinerary?: Itinerary | null;
+    tripSeed?: import("../agent/context.js").TripSeed | null;
+    history?: ConversationMessage[];
+  }) => Agent;
   itineraryService: ItineraryService;
   store: EncryptedStore;
+  authService: AuthService;
+  conversationStore: ConversationStore;
 }
 
-interface ConversationState {
-  id: string;
+/** 进程内活跃会话：持有 Pi Agent 用于连续流转发，重启后由持久化历史重建。 */
+interface SessionState {
+  userId: string;
   agent: Agent;
-  itineraryId?: string;
+  itineraryId: string | null;
 }
 
 function messageText(message: AgentMessage): string {
@@ -33,7 +42,7 @@ function messageText(message: AgentMessage): string {
 }
 
 /** 把 Pi SessionMessage 投影为脱敏的 { role, text, ts }（不暴露原始结构）。 */
-function projectMessages(messages: AgentMessage[]) {
+function projectMessages(messages: AgentMessage[]): ConversationMessage[] {
   return messages
     .filter((m) => m.role === "user" || m.role === "assistant")
     .map((m) => ({
@@ -44,40 +53,76 @@ function projectMessages(messages: AgentMessage[]) {
 }
 
 export function createRouter(deps: RouteDeps): Router {
-  const conversations = new Map<string, ConversationState>();
+  const sessions = new Map<string, SessionState>();
   const router = Router();
+  const requireUser = requireAuth(deps.authService);
 
-  router.post("/conversations", async (req, res, next) => {
+  router.post("/conversations", requireUser, async (req, res, next) => {
     try {
+      const user = getCurrentUser(res);
       const body = (req.body ?? {}) as Record<string, unknown>;
-      const id = randomUUID();
-      let itineraryId: string | undefined;
+      let itineraryId: string | null = null;
       let continuation: Itinerary | null = null;
 
       if (typeof body.itineraryId === "string" && body.itineraryId) {
         const loaded = await deps.store.load(body.itineraryId);
-        if (!loaded) return next(notFound("行程不存在。"));
+        // 越权访问他人行程统一 404，不泄露资源存在性。
+        if (!loaded || loaded.userId !== user.id) return next(notFound("行程不存在。"));
         itineraryId = loaded.id;
         continuation = loaded;
       }
 
-      const agent = deps.createAgent({ continuationItinerary: continuation, tripSeed: normalizeTripSeed(body) });
-      conversations.set(id, { id, agent, itineraryId });
-      res.status(201).json({ conversationId: id });
+      const conversation = await deps.conversationStore.create({ userId: user.id, itineraryId });
+      const agent = deps.createAgent({
+        continuationItinerary: continuation,
+        tripSeed: normalizeTripSeed(body),
+      });
+      sessions.set(conversation.id, { userId: user.id, agent, itineraryId });
+      res.status(201).json({ conversationId: conversation.id });
     } catch (err) {
       next(err);
     }
   });
 
-  router.post("/conversations/:id/messages", async (req, res, next) => {
+  router.get("/conversations", requireUser, async (_req, res, next) => {
     try {
-      const conv = conversations.get(req.params.id);
-      if (!conv) return next(notFound("会话不存在。"));
+      const user = getCurrentUser(res);
+      const conversations = await deps.conversationStore.listByUser(user.id);
+      res.json({ conversations });
+    } catch (err) {
+      next(err);
+    }
+  });
 
+  router.post("/conversations/:id/messages", requireUser, async (req, res, next) => {
+    try {
+      const user = getCurrentUser(res);
       const text = (req.body as { text?: unknown } | undefined)?.text;
       if (typeof text !== "string" || !text.trim()) {
         return next(badRequest("text 不能为空。"));
       }
+
+      const conversation = await deps.conversationStore.get(req.params.id as string);
+      if (!conversation || conversation.userId !== user.id) return next(notFound("会话不存在。"));
+
+      let session = sessions.get(conversation.id);
+      if (!session || session.userId !== user.id) {
+        const existing = conversation.itineraryId
+          ? await deps.store.load(conversation.itineraryId)
+          : null;
+        session = {
+          userId: user.id,
+          agent: deps.createAgent({
+            continuationItinerary: existing,
+            history: conversation.messages,
+          }),
+          itineraryId: conversation.itineraryId,
+        };
+        sessions.set(conversation.id, session);
+      }
+
+      // 每轮都重载最新行程，保证「调整」复用同一 id/createdAt。
+      const existing = session.itineraryId ? await deps.store.load(session.itineraryId) : null;
 
       res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
       res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -98,13 +143,13 @@ export function createRouter(deps: RouteDeps): Router {
         }
       };
 
-      const existing = conv.itineraryId ? await deps.store.load(conv.itineraryId) : null;
       const resultItinerary: { itinerary: Itinerary | null } = { itinerary: null };
 
       await runTurn({
-        agent: conv.agent,
+        agent: session.agent,
         store: deps.store,
         userText: text.trim(),
+        userId: user.id,
         existingItinerary: existing,
         emit: (event) => {
           switch (event.type) {
@@ -125,30 +170,44 @@ export function createRouter(deps: RouteDeps): Router {
         },
       });
 
-      if (resultItinerary.itinerary) conv.itineraryId = resultItinerary.itinerary.id;
+      if (resultItinerary.itinerary) session.itineraryId = resultItinerary.itinerary.id;
+
+      // 把脱敏历史落盘：消息正文加密，跨登录/重启可续。
+      conversation.messages = projectMessages(session.agent.state.messages);
+      conversation.itineraryId = session.itineraryId;
+      conversation.updatedAt = new Date().toISOString();
+      await deps.conversationStore.save(conversation);
+
       finish();
     } catch (err) {
       next(err);
     }
   });
 
-  router.get("/conversations/:id/messages", (req, res, next) => {
-    const conv = conversations.get(req.params.id);
-    if (!conv) return next(notFound("会话不存在。"));
-    res.json({ messages: projectMessages(conv.agent.state.messages) });
-  });
-
-  router.get("/itineraries", async (_req, res, next) => {
+  router.get("/conversations/:id/messages", requireUser, async (req, res, next) => {
     try {
-      res.json({ itineraries: await deps.itineraryService.list() });
+      const user = getCurrentUser(res);
+      const conversation = await deps.conversationStore.get(req.params.id as string);
+      if (!conversation || conversation.userId !== user.id) return next(notFound("会话不存在。"));
+      res.json({ messages: conversation.messages });
     } catch (err) {
       next(err);
     }
   });
 
-  router.get("/itineraries/:id/export", async (req, res, next) => {
+  router.get("/itineraries", requireUser, async (_req, res, next) => {
     try {
-      const itinerary = await deps.itineraryService.get(req.params.id);
+      const user = getCurrentUser(res);
+      res.json({ itineraries: await deps.itineraryService.list(user.id) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get("/itineraries/:id/export", requireUser, async (req, res, next) => {
+    try {
+      const user = getCurrentUser(res);
+      const itinerary = await deps.itineraryService.get(user.id, req.params.id as string);
       if (!itinerary) return next(notFound("行程不存在。"));
       res.setHeader("Content-Type", "application/json");
       res.setHeader("Content-Disposition", `attachment; filename="itinerary-${itinerary.id}.json"`);
@@ -158,9 +217,10 @@ export function createRouter(deps: RouteDeps): Router {
     }
   });
 
-  router.get("/itineraries/:id", async (req, res, next) => {
+  router.get("/itineraries/:id", requireUser, async (req, res, next) => {
     try {
-      const itinerary = await deps.itineraryService.get(req.params.id);
+      const user = getCurrentUser(res);
+      const itinerary = await deps.itineraryService.get(user.id, req.params.id as string);
       if (!itinerary) return next(notFound("行程不存在。"));
       res.json({ itinerary });
     } catch (err) {
@@ -168,9 +228,10 @@ export function createRouter(deps: RouteDeps): Router {
     }
   });
 
-  router.delete("/itineraries/:id", async (req, res, next) => {
+  router.delete("/itineraries/:id", requireUser, async (req, res, next) => {
     try {
-      const removed = await deps.itineraryService.remove(req.params.id);
+      const user = getCurrentUser(res);
+      const removed = await deps.itineraryService.remove(user.id, req.params.id as string);
       if (!removed) return next(notFound("行程不存在。"));
       res.status(204).end();
     } catch (err) {

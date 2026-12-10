@@ -12,7 +12,7 @@ interface Props {
  */
 export default function MessageBody({ text }: Props) {
   return (
-    <div className="markdown">
+    <div className="prose prose-neutral dark:prose-invert max-w-none">
       <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
     </div>
   );
