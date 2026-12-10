@@ -1,4 +1,10 @@
-import type { Itinerary, ItinerarySummary } from "../types";
+import type {
+  ConversationMessage,
+  ConversationSummary,
+  Itinerary,
+  ItinerarySummary,
+} from "../types";
+import { authFetch } from "./auth.api";
 
 const BASE = "/api";
 
@@ -19,7 +25,7 @@ export interface CreateConversationBody {
 }
 
 export async function createConversation(body: CreateConversationBody = {}): Promise<string> {
-  const res = await fetch(`${BASE}/conversations`, {
+  const res = await authFetch(`${BASE}/conversations`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -69,8 +75,12 @@ function handleSseBlock(raw: string, handlers: SendHandlers): void {
 }
 
 /** 通过 SSE 发送消息并流式接收 token/itinerary/done/error 事件。 */
-export async function sendMessage(conversationId: string, text: string, handlers: SendHandlers): Promise<void> {
-  const res = await fetch(`${BASE}/conversations/${conversationId}/messages`, {
+export async function sendMessage(
+  conversationId: string,
+  text: string,
+  handlers: SendHandlers,
+): Promise<void> {
+  const res = await authFetch(`${BASE}/conversations/${conversationId}/messages`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ text }),
@@ -99,15 +109,29 @@ export async function sendMessage(conversationId: string, text: string, handlers
   }
 }
 
+export async function listConversations(): Promise<ConversationSummary[]> {
+  const res = await authFetch(`${BASE}/conversations`);
+  if (!res.ok) throw new Error(await errorText(res));
+  const data = (await res.json()) as { conversations: ConversationSummary[] };
+  return data.conversations;
+}
+
+export async function getConversationMessages(id: string): Promise<ConversationMessage[]> {
+  const res = await authFetch(`${BASE}/conversations/${id}/messages`);
+  if (!res.ok) throw new Error(await errorText(res));
+  const data = (await res.json()) as { messages: ConversationMessage[] };
+  return data.messages;
+}
+
 export async function listItineraries(): Promise<ItinerarySummary[]> {
-  const res = await fetch(`${BASE}/itineraries`);
+  const res = await authFetch(`${BASE}/itineraries`);
   if (!res.ok) throw new Error(await errorText(res));
   const data = (await res.json()) as { itineraries: ItinerarySummary[] };
   return data.itineraries;
 }
 
 export async function getItinerary(id: string): Promise<Itinerary | null> {
-  const res = await fetch(`${BASE}/itineraries/${id}`);
+  const res = await authFetch(`${BASE}/itineraries/${id}`);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(await errorText(res));
   const data = (await res.json()) as { itinerary: Itinerary };
@@ -115,6 +139,6 @@ export async function getItinerary(id: string): Promise<Itinerary | null> {
 }
 
 export async function deleteItinerary(id: string): Promise<void> {
-  const res = await fetch(`${BASE}/itineraries/${id}`, { method: "DELETE" });
+  const res = await authFetch(`${BASE}/itineraries/${id}`, { method: "DELETE" });
   if (!res.ok && res.status !== 404) throw new Error(await errorText(res));
 }
