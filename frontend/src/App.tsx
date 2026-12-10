@@ -1,28 +1,87 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useAuth } from "./auth";
 import Chat from "./components/Chat";
 import ItineraryView from "./components/ItineraryView";
 import MessageBody from "./components/MessageBody";
+import SessionList from "./components/SessionList";
+import UserAdmin from "./components/admin/UserAdmin";
+import ChangePassword from "./components/auth/ChangePassword";
+import Login from "./components/auth/Login";
 import ThemeToggle from "./components/theme-toggle";
-import { createConversation, deleteItinerary, sendMessage } from "./services/api";
-import type { Itinerary } from "./types";
+import { Button } from "./components/ui/button";
+import {
+  createConversation,
+  deleteItinerary,
+  getConversationMessages,
+  getItinerary,
+  listConversations,
+  sendMessage,
+} from "./services/api";
+import type { ConversationSummary, Itinerary } from "./types";
 
 interface Message {
+  id: string;
   role: "user" | "assistant";
   text: string;
 }
 
 export default function App() {
+  const { user, loading, logout } = useAuth();
+  const messageId = useRef(0);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [streaming, setStreaming] = useState("");
   const [itinerary, setItinerary] = useState<Itinerary | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [showAdmin, setShowAdmin] = useState(false);
+
+  const nextMessageId = useCallback(() => {
+    messageId.current += 1;
+    return `msg-${messageId.current}`;
+  }, []);
+
+  const refreshConversations = useCallback(async () => {
+    try {
+      setConversations(await listConversations());
+    } catch {
+      // 会话列表加载失败不阻塞聊天主流程。
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user) void refreshConversations();
+  }, [user, refreshConversations]);
+
+  function handleNewConversation() {
+    setConversationId(null);
+    setMessages([]);
+    setStreaming("");
+    setItinerary(null);
+  }
+
+  async function handleOpenConversation(summary: ConversationSummary) {
+    try {
+      const history = await getConversationMessages(summary.id);
+      setConversationId(summary.id);
+      setMessages(history.map((message) => ({
+        id: nextMessageId(),
+        role: message.role,
+        text: message.text,
+      })));
+      setStreaming("");
+      setItinerary(summary.itineraryId ? await getItinerary(summary.itineraryId) : null);
+    } catch (err) {
+      setStreaming((err as Error).message);
+    }
+  }
 
   async function handleSend(text: string) {
     if (busy) return;
     setBusy(true);
     setStreaming("");
-    const history = [...messages, { role: "user" as const, text }];
+    const history: Message[] = [...messages, { id: nextMessageId(), role: "user" as const, text }];
     setMessages(history);
 
     try {
@@ -33,6 +92,7 @@ export default function App() {
       }
       const id = conversationId ?? (await createConversation());
       setConversationId(id);
+      if (isNewConversation) void refreshConversations();
 
       let assistant = "";
       await sendMessage(id, text, {
@@ -52,7 +112,7 @@ export default function App() {
         },
       });
 
-      setMessages([...history, { role: "assistant", text: assistant }]);
+      setMessages([...history, { id: nextMessageId(), role: "assistant", text: assistant }]);
       setStreaming("");
     } catch (err) {
       setStreaming((err as Error).message);
@@ -70,23 +130,48 @@ export default function App() {
     });
   }
 
+  if (loading) return null;
+  if (!user) return <Login />;
+
   return (
     <div className="mx-auto max-w-[880px] px-4 py-6 pb-16">
       <header className="mb-5 flex items-start justify-between gap-4">
         <div>
           <h1 className="mt-0 mb-1 text-2xl font-semibold">旅行助手</h1>
           <p className="m-0 text-sm text-muted-foreground">
-            用文字告诉我目的地、天数与预算，我为你生成四类完整行程，并可实时调整。
+            当前账号：{user.username}（{user.role === "admin" ? "管理员" : "普通用户"}）
           </p>
         </div>
-        <ThemeToggle />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => setShowChangePassword((v) => !v)}>
+            修改密码
+          </Button>
+          {user.role === "admin" ? (
+            <Button type="button" variant="outline" onClick={() => setShowAdmin((v) => !v)}>
+              用户管理
+            </Button>
+          ) : null}
+          <Button type="button" variant="ghost" onClick={() => void logout()}>
+            登出
+          </Button>
+          <ThemeToggle />
+        </div>
       </header>
+
+      {showChangePassword ? <ChangePassword onClose={() => setShowChangePassword(false)} /> : null}
+
+      <SessionList
+        conversations={conversations}
+        activeId={conversationId}
+        onNew={handleNewConversation}
+        onOpen={handleOpenConversation}
+      />
 
       <main className="flex flex-col gap-5">
         <div className="flex flex-col gap-3" aria-live="polite">
-          {messages.map((message, index) => (
+          {messages.map((message) => (
             <div
-              key={index}
+              key={message.id}
               className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
             >
               {message.role === "assistant" ? (
@@ -115,6 +200,8 @@ export default function App() {
 
         <Chat busy={busy} onSend={handleSend} hasItinerary={itinerary !== null} />
       </main>
+
+      {user.role === "admin" && showAdmin ? <UserAdmin /> : null}
     </div>
   );
 }

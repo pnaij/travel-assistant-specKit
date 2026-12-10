@@ -27,6 +27,7 @@ export interface ItineraryItem {
 
 export interface Itinerary {
   id: string;
+  userId?: string;
   destination: string;
   days: number;
   budget: Budget;
@@ -42,4 +43,30 @@ export interface ItinerarySummary {
   status: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export type Role = "admin" | "user";
+
+export interface User {
+  id: string;
+  username: string;
+  role: Role;
+}
+
+export interface UserAccount extends User {
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConversationSummary {
+  id: string;
+  itineraryId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConversationMessage {
+  role: "user" | "assistant";
+  text: string;
+  ts: string;
 }

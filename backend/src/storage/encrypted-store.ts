@@ -1,12 +1,13 @@
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { decryptUtf8, encrypt } from "../services/crypto/cipher.js";
 import type { Itinerary, ItineraryStatus } from "../domain/types.js";
+import { decryptUtf8, encrypt } from "../services/crypto/cipher.js";
 import { logger } from "../services/logging.js";
 
-/** 最小非敏感索引条目：仅 id / status / createdAt / updatedAt（宪法 IV）。 */
+/** 最小非敏感索引条目：内部 id/ownerId（UUID） / status / 时间戳（宪法 IV）。 */
 export interface ItineraryIndexEntry {
   id: string;
+  ownerId: string;
   status: ItineraryStatus;
   createdAt: string;
   updatedAt: string;
@@ -66,6 +67,7 @@ export function createEncryptedStore(opts: { dataDir: string; keyBase64: string 
       const entries = await readIndex();
       const entry: ItineraryIndexEntry = {
         id: itinerary.id,
+        ownerId: itinerary.userId,
         status: itinerary.status,
         createdAt: itinerary.createdAt,
         updatedAt: itinerary.updatedAt,

@@ -1,8 +1,8 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createEncryptedStore } from "../../src/storage/index.js";
-import { makeItinerary, makeTempDir, TEST_KEY } from "../helpers.js";
+import { TEST_KEY, makeItinerary, makeTempDir } from "../helpers.js";
 
 describe("encrypted store（加密落盘 + 最小非敏感索引）", () => {
   it("save/load/list/remove 闭环，磁盘为密文且索引不含隐私", async () => {
@@ -20,10 +20,14 @@ describe("encrypted store（加密落盘 + 最小非敏感索引）", () => {
     expect(ciphertext).not.toContain("北京");
     expect(ciphertext).not.toContain("东城区");
 
-    const index = JSON.parse(await readFile(path.join(dir, "index.json"), "utf8")) as Record<string, unknown>[];
+    const index = JSON.parse(await readFile(path.join(dir, "index.json"), "utf8")) as Record<
+      string,
+      unknown
+    >[];
     expect(index).toHaveLength(1);
     expect(index[0]).toEqual({
       id: itinerary.id,
+      ownerId: itinerary.userId,
       status: "draft",
       createdAt: itinerary.createdAt,
       updatedAt: itinerary.updatedAt,
@@ -36,7 +40,13 @@ describe("encrypted store（加密落盘 + 最小非敏感索引）", () => {
 
     await expect(store.load(itinerary.id)).resolves.toEqual(itinerary);
     await expect(store.list()).resolves.toEqual([
-      { id: itinerary.id, status: "draft", createdAt: itinerary.createdAt, updatedAt: itinerary.updatedAt },
+      {
+        id: itinerary.id,
+        ownerId: itinerary.userId,
+        status: "draft",
+        createdAt: itinerary.createdAt,
+        updatedAt: itinerary.updatedAt,
+      },
     ]);
 
     await expect(store.remove(itinerary.id)).resolves.toBe(true);

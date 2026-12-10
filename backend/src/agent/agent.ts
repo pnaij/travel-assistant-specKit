@@ -1,7 +1,7 @@
 import { Agent } from "@earendil-works/pi-agent-core";
 import type { AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
 import type { Model, Models } from "@earendil-works/pi-ai";
-import type { Itinerary } from "../domain/types.js";
+import type { ConversationMessage, Itinerary } from "../domain/types.js";
 import type { TripSeed } from "./context.js";
 import { buildContinuationContext, buildTripSeedContext } from "./context.js";
 import { SYSTEM_PROMPT } from "./system-prompt.js";
@@ -14,6 +14,8 @@ export interface TravelAgentOptions {
   continuationItinerary?: Itinerary | null;
   /** `POST /conversations` 携带的结构化首参（可选），以 system 消息形式注入避免模型二次询问。 */
   tripSeed?: TripSeed | null;
+  /** 跨登录续用时注入的脱敏历史消息（用户/助手），作为上下文回放。 */
+  history?: ConversationMessage[];
 }
 
 /**
@@ -28,6 +30,16 @@ export function createTravelAgent(options: TravelAgentOptions): Agent {
   }
   if (options.tripSeed) {
     messages.push(buildTripSeedContext(options.tripSeed));
+  }
+  if (options.history && options.history.length > 0) {
+    const transcript = options.history
+      .map((entry) => `${entry.role === "user" ? "用户" : "助手"}：${entry.text}`)
+      .join("\n\n");
+    messages.push({
+      role: "system",
+      content: `以下是此前对话的脱敏历史，请基于此继续响应，不要重复已询问/已解答的内容：\n\n${transcript}`,
+      timestamp: Date.parse(options.history[0]?.ts ?? "") || Date.now(),
+    });
   }
 
   const agent = new Agent({
