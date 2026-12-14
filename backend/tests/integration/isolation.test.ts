@@ -22,6 +22,9 @@ describe("集成（US2）：会话与行程按用户隔离", () => {
       .set("Authorization", `Bearer ${alice.token}`);
     expect(aliceItins.status).toBe(200);
     expect(aliceItins.body.itineraries.map((i: { id: string }) => i.id)).toEqual([ALICE_ITIN_ID]);
+    // 列表摘要含非敏感 days，且不泄露 destination（宪法 IV）。
+    expect(aliceItins.body.itineraries[0].days).toBe(2);
+    expect(aliceItins.body.itineraries[0]).not.toHaveProperty("destination");
 
     const bobItins = await request(world.app)
       .get("/api/itineraries")

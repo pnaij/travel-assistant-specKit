@@ -43,6 +43,8 @@ export interface ItinerarySummary {
   status: string;
   createdAt: string;
   updatedAt: string;
+  /** 行程天数（非敏感，用于列表展示；旧数据可能缺失）。 */
+  days?: number;
 }
 
 export type Role = "admin" | "user";
@@ -70,3 +72,12 @@ export interface ConversationMessage {
   text: string;
   ts: string;
 }
+
+/** 应用内视图（非 URL 路由）：任意时刻仅激活一个，切换不销毁聊天页状态。 */
+export type View = "chat" | "itineraries" | "itinerary-detail" | "change-password" | "user-admin";
+
+/**
+ * 生成阶段（非持久化）：`busy = thinking | streaming`。
+ * `thinking` 指已发送、尚未收到首个正文 token；首个 token 到达后进入 `streaming`。
+ */
+export type GenerationPhase = "idle" | "thinking" | "streaming";

@@ -31,6 +31,7 @@ describe("encrypted store（加密落盘 + 最小非敏感索引）", () => {
       status: "draft",
       createdAt: itinerary.createdAt,
       updatedAt: itinerary.updatedAt,
+      days: itinerary.days,
     });
     // 索引不得含目的地/位置等隐私字段。
     const indexText = JSON.stringify(index);
@@ -46,6 +47,7 @@ describe("encrypted store（加密落盘 + 最小非敏感索引）", () => {
         status: "draft",
         createdAt: itinerary.createdAt,
         updatedAt: itinerary.updatedAt,
+        days: itinerary.days,
       },
     ]);
 

@@ -132,7 +132,7 @@ export function createRouter(deps: RouteDeps): Router {
 
       let ended = false;
       const writeEvent = (event: string, data: unknown) => {
-        if (ended) return;
+        if (ended || res.writableEnded) return;
         res.write(`event: ${event}\n`);
         res.write(`data: ${JSON.stringify(data)}\n\n`);
       };
@@ -143,6 +143,18 @@ export function createRouter(deps: RouteDeps): Router {
         }
       };
 
+      // 连接断开（用户打断/关闭页面）时停止本轮 Agent，避免后台空转（FR-011）。
+      const controller = new AbortController();
+      let aborted = false;
+      const abortTurn = () => {
+        if (aborted || ended) return;
+        aborted = true;
+        controller.abort();
+        session.agent.abort();
+      };
+      req.once("aborted", abortTurn);
+      res.once("close", abortTurn);
+
       const resultItinerary: { itinerary: Itinerary | null } = { itinerary: null };
 
       await runTurn({
@@ -151,6 +163,7 @@ export function createRouter(deps: RouteDeps): Router {
         userText: text.trim(),
         userId: user.id,
         existingItinerary: existing,
+        signal: controller.signal,
         emit: (event) => {
           switch (event.type) {
             case "token":
@@ -170,13 +183,16 @@ export function createRouter(deps: RouteDeps): Router {
         },
       });
 
-      if (resultItinerary.itinerary) session.itineraryId = resultItinerary.itinerary.id;
+      // 已中止的轮次不落盘：不追加不完整的助手文本，前端保留已生成部分即可。
+      if (!aborted) {
+        if (resultItinerary.itinerary) session.itineraryId = resultItinerary.itinerary.id;
 
-      // 把脱敏历史落盘：消息正文加密，跨登录/重启可续。
-      conversation.messages = projectMessages(session.agent.state.messages);
-      conversation.itineraryId = session.itineraryId;
-      conversation.updatedAt = new Date().toISOString();
-      await deps.conversationStore.save(conversation);
+        // 把脱敏历史落盘：消息正文加密，跨登录/重启可续。
+        conversation.messages = projectMessages(session.agent.state.messages);
+        conversation.itineraryId = session.itineraryId;
+        conversation.updatedAt = new Date().toISOString();
+        await deps.conversationStore.save(conversation);
+      }
 
       finish();
     } catch (err) {
