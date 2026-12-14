@@ -196,6 +196,8 @@ export interface RunTurnOptions {
   userId: string;
   /** 若本轮属于「调整」，传入已保存的行程以复用 id/createdAt。 */
   existingItinerary?: Itinerary | null;
+  /** 本轮中断信号：连接断开/用户打断时置为 aborted，中止后不发收尾事件。 */
+  signal?: AbortSignal;
   emit: (event: TurnEvent) => void;
 }
 
@@ -237,14 +239,21 @@ export async function runTurn(options: RunTurnOptions): Promise<TurnResult> {
     await agent.prompt(userText);
     if (!state.itinerary && agent.state.errorMessage) {
       failed = true;
-      emit({ type: "error", message: userSafeError(new Error(agent.state.errorMessage)) });
+      if (!options.signal?.aborted) {
+        emit({ type: "error", message: userSafeError(new Error(agent.state.errorMessage)) });
+      }
     }
   } catch (err) {
     failed = true;
-    emit({ type: "error", message: userSafeError(err) });
+    if (!options.signal?.aborted) {
+      emit({ type: "error", message: userSafeError(err) });
+    }
   } finally {
     unsubscribe();
   }
+
+  // 用户主动打断/连接断开：不 flush 尾巴、不发 done/error，也不返回部分结果。
+  if (options.signal?.aborted || agent.signal?.aborted) return { itinerary: null };
 
   const tail = tokenFilter.flush();
   if (tail) emit({ type: "token", delta: tail });
@@ -259,7 +268,7 @@ export async function runTurn(options: RunTurnOptions): Promise<TurnResult> {
 export interface ItineraryService {
   list(
     userId: string,
-  ): Promise<{ id: string; status: string; createdAt: string; updatedAt: string }[]>;
+  ): Promise<{ id: string; status: string; createdAt: string; updatedAt: string; days?: number }[]>;
   get(userId: string, id: string): Promise<Itinerary | null>;
   remove(userId: string, id: string): Promise<boolean>;
 }
@@ -271,7 +280,13 @@ export function createItineraryService(store: EncryptedStore): ItineraryService 
       const entries = await store.list();
       return entries
         .filter((entry) => entry.ownerId === userId)
-        .map(({ id, status, createdAt, updatedAt }) => ({ id, status, createdAt, updatedAt }));
+        .map(({ id, status, createdAt, updatedAt, days }) => ({
+          id,
+          status,
+          createdAt,
+          updatedAt,
+          days,
+        }));
     },
     async get(userId, id) {
       const itinerary = await store.load(id);

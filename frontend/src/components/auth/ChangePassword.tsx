@@ -32,7 +32,7 @@ export default function ChangePassword({ onClose }: Props) {
 
   return (
     <form
-      className="mt-4 flex flex-col gap-3 rounded-xl border bg-card p-4"
+      className="flex flex-col gap-3 rounded-xl border bg-card p-4"
       onSubmit={handleSubmit}
       aria-label="修改密码"
     >

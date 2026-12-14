@@ -106,49 +106,51 @@ export default function UserAdmin() {
       ) : null}
       {message ? <p className="m-0 text-sm text-muted-foreground">{message}</p> : null}
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>用户名</TableHead>
-            <TableHead>角色</TableHead>
-            <TableHead>操作</TableHead>
-            <TableHead>重置密码</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {users.map((user) => (
-            <TableRow key={user.id}>
-              <TableCell>{user.username}</TableCell>
-              <TableCell>{user.role === "admin" ? "管理员" : "普通用户"}</TableCell>
-              <TableCell>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => handleSetRole(user.id, user.role === "admin" ? "user" : "admin")}
-                >
-                  {user.role === "admin" ? "降为普通用户" : "设为管理员"}
-                </Button>
-              </TableCell>
-              <TableCell>
-                <div className="flex items-center gap-2">
-                  <Input
-                    type="password"
-                    value={resetPasswords[user.id] ?? ""}
-                    onChange={(event) =>
-                      setResetPasswords((prev) => ({ ...prev, [user.id]: event.target.value }))
-                    }
-                    aria-label={`重置 ${user.username} 的密码`}
-                    className="w-36"
-                  />
-                  <Button type="button" variant="outline" onClick={() => handleReset(user.id)}>
-                    重置
-                  </Button>
-                </div>
-              </TableCell>
+      <div className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>用户名</TableHead>
+              <TableHead>角色</TableHead>
+              <TableHead>操作</TableHead>
+              <TableHead>重置密码</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {users.map((user) => (
+              <TableRow key={user.id}>
+                <TableCell>{user.username}</TableCell>
+                <TableCell>{user.role === "admin" ? "管理员" : "普通用户"}</TableCell>
+                <TableCell>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => handleSetRole(user.id, user.role === "admin" ? "user" : "admin")}
+                  >
+                    {user.role === "admin" ? "降为普通用户" : "设为管理员"}
+                  </Button>
+                </TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="password"
+                      value={resetPasswords[user.id] ?? ""}
+                      onChange={(event) =>
+                        setResetPasswords((prev) => ({ ...prev, [user.id]: event.target.value }))
+                      }
+                      aria-label={`重置 ${user.username} 的密码`}
+                      className="w-36"
+                    />
+                    <Button type="button" variant="outline" onClick={() => handleReset(user.id)}>
+                      重置
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </section>
   );
 }

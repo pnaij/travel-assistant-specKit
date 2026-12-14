@@ -74,16 +74,23 @@ function handleSseBlock(raw: string, handlers: SendHandlers): void {
   }
 }
 
+export interface SendMessageOptions {
+  /** 用户打断：中止底层 fetch 与 reader 循环（以 AbortError reject，区别于 error 事件）。 */
+  signal?: AbortSignal;
+}
+
 /** 通过 SSE 发送消息并流式接收 token/itinerary/done/error 事件。 */
 export async function sendMessage(
   conversationId: string,
   text: string,
   handlers: SendHandlers,
+  options: SendMessageOptions = {},
 ): Promise<void> {
   const res = await authFetch(`${BASE}/conversations/${conversationId}/messages`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ text }),
+    signal: options.signal,
   });
 
   if (!res.ok || !res.body) {

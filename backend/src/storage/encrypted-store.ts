@@ -4,13 +4,15 @@ import type { Itinerary, ItineraryStatus } from "../domain/types.js";
 import { decryptUtf8, encrypt } from "../services/crypto/cipher.js";
 import { logger } from "../services/logging.js";
 
-/** 最小非敏感索引条目：内部 id/ownerId（UUID） / status / 时间戳（宪法 IV）。 */
+/** 最小非敏感索引条目：内部 id/ownerId（UUID） / status / 时间戳 / 天数（宪法 IV，严禁明文位置）。 */
 export interface ItineraryIndexEntry {
   id: string;
   ownerId: string;
   status: ItineraryStatus;
   createdAt: string;
   updatedAt: string;
+  /** 行程天数（非敏感纯数字，用于列表摘要；旧索引条目可能缺失）。 */
+  days?: number;
 }
 
 export interface EncryptedStore {
@@ -71,6 +73,7 @@ export function createEncryptedStore(opts: { dataDir: string; keyBase64: string 
         status: itinerary.status,
         createdAt: itinerary.createdAt,
         updatedAt: itinerary.updatedAt,
+        days: itinerary.days,
       };
       const next = entries.filter((e) => e.id !== itinerary.id);
       next.push(entry);
