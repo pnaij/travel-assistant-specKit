@@ -1,19 +1,31 @@
-import { Menu, X } from "lucide-react";
-import { useState } from "react";
-import type { ConversationSummary, Role, View } from "../../types";
+import {
+  KeyRound,
+  LogOut,
+  Map as MapIcon,
+  Menu,
+  MessageCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
+  UserRoundCog,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { ConversationSummary, User, View } from "../../types";
 import SessionList from "../SessionList";
 import ThemeToggle from "../theme-toggle";
 import { Button } from "../ui/button";
+import { readSidebarCollapsed, writeSidebarCollapsed } from "./sidebar-preference";
 
 interface Props {
   view: View;
-  username: string;
-  role: Role;
+  user: User;
   conversations: ConversationSummary[];
   conversationId: string | null;
   onNavigate: (view: View) => void;
   onNewConversation: () => void;
   onOpenConversation: (conversation: ConversationSummary) => void;
+  onRetryTitle: (conversation: ConversationSummary) => void;
+  onRename: (conversation: ConversationSummary, title: string) => void;
   onLogout: () => void;
 }
 
@@ -23,25 +35,42 @@ interface Props {
  */
 export default function Sidebar({
   view,
-  username,
-  role,
+  user,
   conversations,
   conversationId,
   onNavigate,
   onNewConversation,
   onOpenConversation,
+  onRetryTitle,
+  onRename,
   onLogout,
 }: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => readSidebarCollapsed(user.id));
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
-  const items: { key: View; label: string; active: boolean }[] = [
-    { key: "chat", label: "聊天", active: view === "chat" },
+  useEffect(() => {
+    setCollapsed(readSidebarCollapsed(user.id));
+  }, [user.id]);
+
+  function toggleCollapsed() {
+    const next = !collapsed;
+    setCollapsed(next);
+    writeSidebarCollapsed(user.id, next);
+    toggleRef.current?.focus();
+  }
+
+  const items: { key: View; label: string; icon: typeof MessageCircle; active: boolean }[] = [
+    { key: "chat", label: "聊天", icon: MessageCircle, active: view === "chat" },
     {
       key: "itineraries",
       label: "我的行程",
+      icon: MapIcon,
       active: view === "itineraries" || view === "itinerary-detail",
     },
   ];
+
+  const responsiveText = collapsed ? "md:hidden" : "";
 
   function navigate(next: View) {
     onNavigate(next);
@@ -77,33 +106,53 @@ export default function Sidebar({
         id="app-sidebar"
         aria-label="侧边栏"
         className={`fixed inset-y-0 left-0 z-40 flex w-[260px] max-w-[85vw] flex-col border-r bg-card px-3 py-4 transition-transform duration-200 md:sticky md:inset-auto md:top-0 md:z-0 md:h-screen md:max-w-none md:shrink-0 md:translate-x-0 ${
-          drawerOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
+          collapsed ? "md:w-[72px]" : "md:w-[260px]"
+        } ${drawerOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
-        <div className="px-1">
-          <h1 className="m-0 text-xl font-semibold">旅行助手</h1>
-          <p className="m-0 mt-1 text-sm text-muted-foreground">
-            当前账号：{username}（{role === "admin" ? "管理员" : "普通用户"}）
-          </p>
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="min-w-0 flex-1">
+            <h1 className="m-0 text-xl font-semibold">旅行助手</h1>
+            <p className={`m-0 mt-1 text-sm text-muted-foreground ${responsiveText}`}>
+              当前账号：{user.username}（{user.role === "admin" ? "管理员" : "普通用户"}）
+            </p>
+          </div>
+          <button
+            ref={toggleRef}
+            type="button"
+            className="hidden h-9 w-9 items-center justify-center rounded-md border border-transparent bg-transparent p-0 text-foreground hover:bg-accent hover:text-accent-foreground md:inline-flex"
+            aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
+            aria-expanded={!collapsed}
+            aria-controls="app-sidebar"
+            title={collapsed ? "展开侧边栏" : "收起侧边栏"}
+            onClick={toggleCollapsed}
+          >
+            {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+          </button>
         </div>
 
         <nav aria-label="主导航" className="mt-4 flex flex-col gap-1">
-          {items.map((item) => (
-            <Button
-              key={item.key}
-              type="button"
-              variant={item.active ? "default" : "ghost"}
-              className="justify-start"
-              aria-current={item.active ? "page" : undefined}
-              onClick={() => navigate(item.key)}
-            >
-              {item.label}
-            </Button>
-          ))}
+          {items.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Button
+                key={item.key}
+                type="button"
+                variant={item.active ? "default" : "ghost"}
+                className="justify-start gap-2"
+                aria-current={item.active ? "page" : undefined}
+                title={item.label}
+                onClick={() => navigate(item.key)}
+              >
+                <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <span className={responsiveText}>{item.label}</span>
+              </Button>
+            );
+          })}
         </nav>
 
         <div className="mt-4 flex min-h-0 flex-1 flex-col">
           <SessionList
+            compact={collapsed}
             conversations={conversations}
             activeId={conversationId}
             onNew={() => {
@@ -114,6 +163,8 @@ export default function Sidebar({
               onOpenConversation(conversation);
               setDrawerOpen(false);
             }}
+            onRetryTitle={onRetryTitle}
+            onRename={onRename}
           />
         </div>
 
@@ -121,29 +172,32 @@ export default function Sidebar({
           <Button
             type="button"
             variant="outline"
-            className="justify-start"
+            className="justify-start gap-2"
             onClick={() => navigate("change-password")}
           >
-            修改密码
+            <KeyRound aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span className={responsiveText}>修改密码</span>
           </Button>
-          {role === "admin" ? (
+          {user.role === "admin" ? (
             <Button
               type="button"
               variant="outline"
-              className="justify-start"
+              className="justify-start gap-2"
               onClick={() => navigate("user-admin")}
             >
-              用户管理
+              <UserRoundCog aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span className={responsiveText}>用户管理</span>
             </Button>
           ) : null}
           <div className="flex items-center gap-2">
             <Button
               type="button"
               variant="ghost"
-              className="flex-1 justify-start"
+              className="flex-1 justify-start gap-2"
               onClick={onLogout}
             >
-              登出
+              <LogOut aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span className={responsiveText}>登出</span>
             </Button>
             <ThemeToggle />
           </div>

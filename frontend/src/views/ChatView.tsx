@@ -8,6 +8,8 @@ import {
   getConversationMessages,
   getItinerary,
   listConversations,
+  renameConversation,
+  requestConversationTitle,
   sendMessage,
 } from "../services/api";
 import type { ConversationSummary, GenerationPhase, Itinerary } from "../types";
@@ -30,6 +32,10 @@ export interface ChatViewHandle {
   newConversation: () => void;
   /** 行程被删除后清理聊天内的残留卡片（仅当当前展示的正是该行程）。 */
   clearItinerary: (id: string) => void;
+  /** 离开当前会话前发一次标题命令；不等待模型完成。 */
+  leaveConversation: (options?: { keepalive?: boolean }) => Promise<void>;
+  retryTitle: (conversationId: string) => Promise<void>;
+  renameTitle: (conversationId: string, title: string) => Promise<void>;
 }
 
 interface Props {
@@ -47,6 +53,10 @@ const ChatView = forwardRef<ChatViewHandle, Props>(function ChatView({ onStateCh
   const messageId = useRef(0);
   /** 每轮生成的打断控制器；新一轮覆盖旧引用。 */
   const abortRef = useRef<AbortController | null>(null);
+  const conversationsRef = useRef<ConversationSummary[]>([]);
+  const conversationIdRef = useRef<string | null>(null);
+  const messagesRef = useRef<Message[]>([]);
+  const titlePollRef = useRef<number | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -59,49 +69,139 @@ const ChatView = forwardRef<ChatViewHandle, Props>(function ChatView({ onStateCh
     return `msg-${messageId.current}`;
   }, []);
 
-  const refreshConversations = useCallback(async () => {
-    try {
-      setConversations(await listConversations());
-    } catch {
-      // 会话列表加载失败不阻塞聊天主流程。
+  const applyConversations = useCallback((next: ConversationSummary[]) => {
+    conversationsRef.current = next;
+    setConversations(next);
+  }, []);
+
+  const stopTitlePolling = useCallback(() => {
+    if (titlePollRef.current !== null) {
+      window.clearInterval(titlePollRef.current);
+      titlePollRef.current = null;
     }
   }, []);
 
+  const mergeTitleSummary = useCallback(
+    async (summary: ConversationSummary) => {
+      applyConversations(
+        conversationsRef.current.map((conversation) =>
+          conversation.id === summary.id ? summary : conversation,
+        ),
+      );
+    },
+    [applyConversations],
+  );
+
+  const startTitlePolling = useCallback(() => {
+    if (titlePollRef.current !== null) return;
+    const startedAt = Date.now();
+    titlePollRef.current = window.setInterval(async () => {
+      try {
+        const next = await listConversations();
+        applyConversations(next);
+        const generating = next.some((conversation) => conversation.titleStatus === "generating");
+        if (!generating || Date.now() - startedAt > 35_000) stopTitlePolling();
+      } catch {
+        stopTitlePolling();
+      }
+    }, 1_000);
+  }, [applyConversations, stopTitlePolling]);
+
+  const triggerTitle = useCallback(
+    async ({
+      conversation,
+      keepalive,
+    }: {
+      conversation: ConversationSummary;
+      keepalive?: boolean;
+    }) => {
+      if (conversation.titleSource === "manual" || conversation.titleStatus === "ready") return;
+      try {
+        const summary = await requestConversationTitle(conversation.id, { keepalive });
+        await mergeTitleSummary(summary);
+        if (summary.titleStatus === "generating") startTitlePolling();
+      } catch {
+        // 标题生成失败不阻塞离开、新建或登出。
+      }
+    },
+    [mergeTitleSummary, startTitlePolling],
+  );
+
+  const refreshConversations = useCallback(async () => {
+    try {
+      applyConversations(await listConversations());
+    } catch {
+      // 会话列表加载失败不阻塞聊天主流程。
+    }
+  }, [applyConversations]);
+
   useEffect(() => {
     void refreshConversations();
-  }, [refreshConversations]);
+    return stopTitlePolling;
+  }, [refreshConversations, stopTitlePolling]);
 
   // 会话列表/选中态变化时上报给 App（侧边栏数据源）。
   useEffect(() => {
+    conversationIdRef.current = conversationId;
     onStateChange?.({ conversations, conversationId });
   }, [conversations, conversationId, onStateChange]);
 
-  const handleNewConversation = useCallback(() => {
+  const leaveCurrentConversation = useCallback(
+    async (options: { keepalive?: boolean } = {}) => {
+      const id = conversationIdRef.current;
+      if (!id || messagesRef.current.length === 0) return;
+      const conversation = conversationsRef.current.find((item) => item.id === id);
+      if (conversation) await triggerTitle({ conversation, keepalive: options.keepalive });
+    },
+    [triggerTitle],
+  );
+
+  const handleNewConversation = useCallback(async () => {
+    await leaveCurrentConversation();
     setConversationId(null);
     setMessages([]);
+    messagesRef.current = [];
     setStreaming("");
     setItinerary(null);
-  }, []);
+  }, [leaveCurrentConversation]);
 
   const handleOpenConversation = useCallback(
     async (summary: ConversationSummary) => {
       try {
+        await leaveCurrentConversation();
         const history = await getConversationMessages(summary.id);
         setConversationId(summary.id);
-        setMessages(
-          history.map((message) => ({
-            id: nextMessageId(),
-            role: message.role,
-            text: message.text,
-          })),
-        );
+        const nextMessages = history.map((message) => ({
+          id: nextMessageId(),
+          role: message.role,
+          text: message.text,
+        }));
+        setMessages(nextMessages);
+        messagesRef.current = nextMessages;
         setStreaming("");
         setItinerary(summary.itineraryId ? await getItinerary(summary.itineraryId) : null);
       } catch (err) {
         setStreaming((err as Error).message);
       }
     },
-    [nextMessageId],
+    [leaveCurrentConversation, nextMessageId],
+  );
+
+  const retryTitle = useCallback(
+    async (conversationId: string) => {
+      const conversation = conversationsRef.current.find((item) => item.id === conversationId);
+      if (!conversation) return;
+      await triggerTitle({ conversation });
+    },
+    [triggerTitle],
+  );
+
+  const renameTitle = useCallback(
+    async (conversationId: string, title: string) => {
+      const summary = await renameConversation(conversationId, title);
+      await mergeTitleSummary(summary);
+    },
+    [mergeTitleSummary],
   );
 
   /** 行程被删除后移除聊天内的残留卡片（避免回到聊天仍显示已删行程）。 */
@@ -115,10 +215,22 @@ const ChatView = forwardRef<ChatViewHandle, Props>(function ChatView({ onStateCh
       openConversation: (summary) => {
         void handleOpenConversation(summary);
       },
-      newConversation: () => handleNewConversation(),
+      newConversation: () => {
+        void handleNewConversation();
+      },
       clearItinerary: (id) => handleClearItinerary(id),
+      leaveConversation: (options) => leaveCurrentConversation(options),
+      retryTitle: (conversationId) => retryTitle(conversationId),
+      renameTitle: (conversationId, title) => renameTitle(conversationId, title),
     }),
-    [handleClearItinerary, handleNewConversation, handleOpenConversation],
+    [
+      handleClearItinerary,
+      handleNewConversation,
+      handleOpenConversation,
+      leaveCurrentConversation,
+      renameTitle,
+      retryTitle,
+    ],
   );
 
   async function handleSend(text: string) {
@@ -129,6 +241,7 @@ const ChatView = forwardRef<ChatViewHandle, Props>(function ChatView({ onStateCh
     setStreaming("");
     const history: Message[] = [...messages, { id: nextMessageId(), role: "user" as const, text }];
     setMessages(history);
+    messagesRef.current = history;
 
     let assistant = "";
 
@@ -163,13 +276,23 @@ const ChatView = forwardRef<ChatViewHandle, Props>(function ChatView({ onStateCh
         { signal: controller.signal },
       );
 
-      setMessages([...history, { id: nextMessageId(), role: "assistant", text: assistant }]);
+      const nextMessages = [
+        ...history,
+        { id: nextMessageId(), role: "assistant" as const, text: assistant },
+      ];
+      setMessages(nextMessages);
+      messagesRef.current = nextMessages;
       setStreaming("");
     } catch (err) {
       if (controller.signal.aborted) {
         // 用户主动打断：已生成部分落定为助手消息（为空则不追加），不展示错误。
         if (assistant) {
-          setMessages([...history, { id: nextMessageId(), role: "assistant", text: assistant }]);
+          const nextMessages = [
+            ...history,
+            { id: nextMessageId(), role: "assistant" as const, text: assistant },
+          ];
+          setMessages(nextMessages);
+          messagesRef.current = nextMessages;
         }
         setStreaming("");
       } else {

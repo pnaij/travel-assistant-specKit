@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Role, User } from "../../domain/types.js";
+import { WriteQueue } from "../../storage/write-queue.js";
 import { decryptUtf8, encrypt } from "../crypto/cipher.js";
 
 const USERS_FILE = "users.enc";
@@ -41,6 +42,12 @@ export interface UserStore {
   setRole(id: string, role: Role): Promise<User>;
   setPassword(id: string, passwordHash: string): Promise<User>;
   resetPassword(id: string, passwordHash: string): Promise<User>;
+  /**
+   * 原子读—改—写：在串行写队列内读取完整用户列表，交给 operation 计算新列表与
+   * 调用方结果，成功后整体加密写回；operation 抛错时不会落盘。
+   * 供账号服务在同一临界区内完成判重、角色不变式检查与写入。
+   */
+  mutate<T>(operation: (users: User[]) => Promise<{ users: User[]; result: T }>): Promise<T>;
 }
 
 /**
@@ -51,6 +58,7 @@ export interface UserStore {
 export function createUserStore(opts: { dataDir: string; keyBase64: string }): UserStore {
   const dataDir = opts.dataDir;
   const key = opts.keyBase64;
+  const writeQueue = new WriteQueue();
 
   function filePath(): string {
     return path.join(dataDir, USERS_FILE);
@@ -70,39 +78,54 @@ export function createUserStore(opts: { dataDir: string; keyBase64: string }): U
   async function writeUsers(users: User[]): Promise<void> {
     await mkdir(dataDir, { recursive: true });
     const ciphertext = encrypt(JSON.stringify(users), key);
-    const tmp = path.join(dataDir, `${USERS_FILE}.tmp-${process.pid}-${Date.now()}`);
+    const tmp = path.join(dataDir, `${USERS_FILE}.tmp-${process.pid}-${randomUUID()}`);
     await writeFile(tmp, ciphertext, "utf8");
     await rename(tmp, filePath());
   }
 
-  async function mutate(id: string, patch: (user: User) => User): Promise<User> {
-    const users = await readUsers();
-    const index = users.findIndex((user) => user.id === id);
-    if (index < 0) throw new Error("用户不存在。");
-    const updated: User = { ...patch(users[index] as User), updatedAt: new Date().toISOString() };
-    users[index] = updated;
-    await writeUsers(users);
-    return updated;
+  /** 队列内的原子读改写；失败不写盘且不阻塞后续任务。 */
+  async function mutateUsers<T>(
+    operation: (users: User[]) => Promise<{ users: User[]; result: T }>,
+  ): Promise<T> {
+    return writeQueue.run(async () => {
+      const users = await readUsers();
+      const { users: nextUsers, result } = await operation(users);
+      await writeUsers(nextUsers);
+      return result;
+    });
+  }
+
+  async function patchUser(id: string, patch: (user: User) => User): Promise<User> {
+    return mutateUsers(async (users) => {
+      const index = users.findIndex((user) => user.id === id);
+      if (index < 0) throw new Error("用户不存在。");
+      const updated: User = {
+        ...patch(users[index] as User),
+        updatedAt: new Date().toISOString(),
+      };
+      const nextUsers = [...users];
+      nextUsers[index] = updated;
+      return { users: nextUsers, result: updated };
+    });
   }
 
   return {
     async create(input) {
-      const normalized = normalizeUsername(input.username);
-      const users = await readUsers();
-      const existing = users.find((user) => normalizeUsername(user.username) === normalized);
-      if (existing) throw new UsernameExistsError();
-      const now = new Date().toISOString();
-      const user: User = {
-        id: randomUUID(),
-        username: normalized,
-        passwordHash: input.passwordHash,
-        role: input.role ?? "user",
-        createdAt: now,
-        updatedAt: now,
-      };
-      users.push(user);
-      await writeUsers(users);
-      return user;
+      return mutateUsers(async (users) => {
+        const normalized = normalizeUsername(input.username);
+        const existing = users.find((user) => normalizeUsername(user.username) === normalized);
+        if (existing) throw new UsernameExistsError();
+        const now = new Date().toISOString();
+        const user: User = {
+          id: randomUUID(),
+          username: normalized,
+          passwordHash: input.passwordHash,
+          role: input.role ?? "user",
+          createdAt: now,
+          updatedAt: now,
+        };
+        return { users: [...users, user], result: user };
+      });
     },
 
     async findByUsername(raw) {
@@ -125,15 +148,19 @@ export function createUserStore(opts: { dataDir: string; keyBase64: string }): U
     },
 
     async setRole(id, role) {
-      return mutate(id, (user) => ({ ...user, role }));
+      return patchUser(id, (user) => ({ ...user, role }));
     },
 
     async setPassword(id, passwordHash) {
-      return mutate(id, (user) => ({ ...user, passwordHash }));
+      return patchUser(id, (user) => ({ ...user, passwordHash }));
     },
 
     async resetPassword(id, passwordHash) {
-      return mutate(id, (user) => ({ ...user, passwordHash }));
+      return patchUser(id, (user) => ({ ...user, passwordHash }));
+    },
+
+    mutate(operation) {
+      return mutateUsers(operation);
     },
   };
 }

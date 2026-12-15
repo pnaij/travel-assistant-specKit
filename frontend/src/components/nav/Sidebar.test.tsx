@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { ConversationSummary } from "../../types";
+import type { ConversationSummary, User } from "../../types";
 import { ThemeProvider } from "../theme-provider";
 import Sidebar from "./Sidebar";
 
@@ -11,25 +11,33 @@ const conversations: ConversationSummary[] = [
     itineraryId: null,
     createdAt: "2026-12-01T00:00:00.000Z",
     updatedAt: "2026-12-01T00:00:00.000Z",
+    title: null,
+    titleSource: null,
+    titleStatus: "pending",
   },
   {
     id: "c2",
     itineraryId: null,
     createdAt: "2026-12-02T00:00:00.000Z",
     updatedAt: "2026-12-02T00:00:00.000Z",
+    title: null,
+    titleSource: null,
+    titleStatus: "pending",
   },
 ];
 
 function renderSidebar(overrides: Partial<ComponentProps<typeof Sidebar>> = {}) {
+  const user: User = { id: "u1", username: "alice", role: "user" };
   const props: ComponentProps<typeof Sidebar> = {
     view: "chat",
-    username: "alice",
-    role: "user",
+    user,
     conversations,
     conversationId: null,
     onNavigate: vi.fn(),
     onNewConversation: vi.fn(),
     onOpenConversation: vi.fn(),
+    onRetryTitle: vi.fn(),
+    onRename: vi.fn(),
     onLogout: vi.fn(),
     ...overrides,
   };
@@ -89,7 +97,7 @@ describe("Sidebar（US1：左侧边栏）", () => {
   });
 
   it("底部账户操作：全用户可见修改密码/登出/主题切换，普通用户无用户管理", () => {
-    const props = renderSidebar({ role: "user" });
+    const props = renderSidebar();
 
     expect(screen.getByRole("button", { name: "修改密码" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "登出" })).toBeInTheDocument();
@@ -103,7 +111,9 @@ describe("Sidebar（US1：左侧边栏）", () => {
   });
 
   it("管理员额外可见用户管理入口", () => {
-    const props = renderSidebar({ role: "admin" });
+    const props = renderSidebar({
+      user: { id: "u2", username: "root", role: "admin" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "用户管理" }));
     expect(props.onNavigate).toHaveBeenCalledWith("user-admin");
   });
@@ -130,5 +140,28 @@ describe("Sidebar（US1：左侧边栏）", () => {
       "false",
     );
     expect(document.querySelector("[data-sidebar-overlay]")).toBeNull();
+  });
+
+  it("桌面展开/收起由用户偏好驱动，展开控件有 aria-expanded/controls 且可往返", () => {
+    localStorage.setItem("travel-assistant-sidebar-collapsed:u1", "true");
+    renderSidebar();
+
+    const collapsedButton = screen.getByRole("button", { name: "展开侧边栏" });
+    expect(collapsedButton).toHaveAttribute("aria-expanded", "false");
+    expect(collapsedButton).toHaveAttribute("aria-controls", "app-sidebar");
+
+    fireEvent.click(collapsedButton);
+    expect(screen.getByRole("button", { name: "收起侧边栏" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(localStorage.getItem("travel-assistant-sidebar-collapsed:u1")).toBe("false");
+
+    fireEvent.click(screen.getByRole("button", { name: "收起侧边栏" }));
+    expect(screen.getByRole("button", { name: "展开侧边栏" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(localStorage.getItem("travel-assistant-sidebar-collapsed:u1")).toBe("true");
   });
 });

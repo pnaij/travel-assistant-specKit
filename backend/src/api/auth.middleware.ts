@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import type { User } from "../domain/types.js";
 import type { AuthService } from "../services/auth/auth.service.js";
+import { logger } from "../services/logging.js";
 import { forbidden, unauthorized } from "./errors.js";
 
 const BEARER_RE = /^Bearer\s+(.+)$/i;
@@ -42,6 +43,9 @@ export function requireAuth(authService: AuthService) {
 export function requireAdmin(_req: Request, res: Response, next: NextFunction): void {
   const user = res.locals.user as User | undefined;
   if (!user || user.role !== "admin") {
+    // FR-008：越权拒绝可诊断，但只记录认证用户 UUID 与原因分类，
+    // 绝不记录用户名、口令、请求体或资源内容。匿名请求无认证用户，不记录。
+    if (user) logger.warn(`管理员接口拒绝：operator=${user.id} reason=forbidden`);
     next(forbidden("需要管理员权限。"));
     return;
   }

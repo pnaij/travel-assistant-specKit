@@ -6,6 +6,7 @@ import {
   getConversationMessages,
   getItinerary,
   listConversations,
+  requestConversationTitle,
   sendMessage,
 } from "../services/api";
 import type { ConversationSummary, Itinerary } from "../types";
@@ -18,6 +19,8 @@ vi.mock("../services/api", () => ({
   getConversationMessages: vi.fn(),
   getItinerary: vi.fn(),
   listConversations: vi.fn(),
+  requestConversationTitle: vi.fn(),
+  renameConversation: vi.fn(),
 }));
 
 /** 断言「打断」期间不出现用户可见的错误提示（打断是主动行为，不是故障）。 */
@@ -123,6 +126,9 @@ describe("ChatView（US3：删除行程后的残留清理）", () => {
     itineraryId: "itin-1",
     createdAt: "2026-12-01T00:00:00.000Z",
     updatedAt: "2026-12-01T00:00:00.000Z",
+    title: null,
+    titleSource: null,
+    titleStatus: "pending",
   };
   const itinerary: Itinerary = {
     id: "itin-1",
@@ -151,5 +157,75 @@ describe("ChatView（US3：删除行程后的残留清理）", () => {
 
     act(() => ref.current?.clearItinerary("itin-1"));
     await waitFor(() => expect(screen.queryByText(/行程 · 北京/)).not.toBeInTheDocument());
+  });
+});
+
+describe("ChatView（US3：首次离开触发生成标题）", () => {
+  const summary: ConversationSummary = {
+    id: "c-title",
+    itineraryId: null,
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    title: null,
+    titleSource: null,
+    titleStatus: "pending",
+  };
+
+  it("有消息当前会话离开时发出 POST 标题命令，且不等待模型", async () => {
+    const ref = createRef<ChatViewHandle>();
+    vi.mocked(listConversations).mockResolvedValue([summary]);
+    vi.mocked(getConversationMessages).mockResolvedValue([
+      { role: "user", text: "想去北京", ts: "2026-12-01T00:00:00.000Z" },
+    ]);
+    vi.mocked(getItinerary).mockResolvedValue(null);
+    vi.mocked(requestConversationTitle).mockResolvedValue({
+      ...summary,
+      titleStatus: "generating",
+    });
+
+    render(<ChatView ref={ref} />);
+    await act(async () => {
+      ref.current?.openConversation(summary);
+    });
+    expect(await screen.findByText("想去北京")).toBeInTheDocument();
+
+    await act(async () => {
+      await ref.current?.leaveConversation({ keepalive: true });
+    });
+
+    expect(requestConversationTitle).toHaveBeenCalledWith("c-title", { keepalive: true });
+  });
+
+  it("已 ready/人工标题的会话再次离开不重复请求", async () => {
+    const ref = createRef<ChatViewHandle>();
+    vi.mocked(listConversations).mockResolvedValue([
+      {
+        ...summary,
+        title: "人工标题",
+        titleSource: "manual",
+        titleStatus: "ready",
+      },
+    ]);
+    vi.mocked(getConversationMessages).mockResolvedValue([
+      { role: "user", text: "想去北京", ts: "2026-12-01T00:00:00.000Z" },
+    ]);
+    vi.mocked(getItinerary).mockResolvedValue(null);
+
+    render(<ChatView ref={ref} />);
+    await act(async () => {
+      ref.current?.openConversation({
+        ...summary,
+        title: "人工标题",
+        titleSource: "manual",
+        titleStatus: "ready",
+      });
+    });
+    expect(await screen.findByText("想去北京")).toBeInTheDocument();
+
+    await act(async () => {
+      await ref.current?.leaveConversation();
+    });
+
+    expect(requestConversationTitle).not.toHaveBeenCalled();
   });
 });

@@ -7,6 +7,7 @@ import { createTools } from "../../src/agent/tools/index.js";
 import { buildApp } from "../../src/app.js";
 import type { Env } from "../../src/config/env.js";
 import { createAmapClient } from "../../src/services/amap/amap.js";
+import type { TitleGenerator } from "../../src/services/conversations/pi-title-generator.js";
 import { createQWeatherClient } from "../../src/services/qweather/qweather.js";
 import { createEncryptedStore } from "../../src/storage/index.js";
 import type { EncryptedStore } from "../../src/storage/index.js";
@@ -30,7 +31,11 @@ export const DEFAULT_ADMIN = { username: "admin", password: "admin-password-123"
 
 /** 组装带认证的集成测试应用：faux 模型 + 首位管理员引导。 */
 export async function buildAuthedWorld(
-  opts: { adminUsername?: string; adminPassword?: string } = {},
+  opts: {
+    adminUsername?: string;
+    adminPassword?: string;
+    titleGenerator?: TitleGenerator;
+  } = {},
 ): Promise<AuthedWorld> {
   const faux = fauxProvider();
   const models = createModels();
@@ -65,6 +70,7 @@ export async function buildAuthedWorld(
 
   const app = await buildApp({
     env,
+    titleGenerator: opts.titleGenerator,
     createAgent: (opts) =>
       createTravelAgent({
         models,

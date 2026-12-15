@@ -92,12 +92,24 @@ export interface ConversationMessage {
   ts: string;
 }
 
+/** 标题来源：自动生成或人工命名（旧数据缺省 null）。 */
+export type TitleSource = "auto" | "manual";
+
+/** 持久标题状态；`generating` 只是进程内任务合并投影，不落盘。 */
+export type TitleStatus = "pending" | "ready" | "failed";
+
 export interface Conversation {
   id: string;
   /** 归属用户；仅归属用户可访问。 */
   userId: string;
   itineraryId: string | null;
   messages: ConversationMessage[];
+  /** 会话标题（仅存于密文对象，绝不进入明文索引）；无标题为 null。 */
+  title: string | null;
+  /** 标题来源；旧数据缺省 null。 */
+  titleSource: TitleSource | null;
+  /** 标题状态；旧数据缺省 pending。 */
+  titleStatus: TitleStatus;
   createdAt: string;
   updatedAt: string;
 }
