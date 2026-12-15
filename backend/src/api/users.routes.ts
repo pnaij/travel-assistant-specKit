@@ -2,15 +2,26 @@ import { Router } from "express";
 import type { Role, User } from "../domain/types.js";
 import type { AuthService } from "../services/auth/auth.service.js";
 import type { UserStore } from "../services/auth/user.store.js";
-import { UsernameExistsError, isValidUsername } from "../services/auth/user.store.js";
 import { hashPassword, isValidPassword } from "../services/crypto/password.js";
 import { logger } from "../services/logging.js";
+import {
+  AccountForbiddenError,
+  type AccountService,
+  AccountTargetNotFoundError,
+  AccountUsernameExistsError,
+  InvalidPasswordError,
+  InvalidRoleError,
+  InvalidUsernameError,
+  LastAdminError,
+  SelfDemotionError,
+} from "../services/users/account.service.js";
 import { getCurrentUser, requireAdmin, requireAuth } from "./auth.middleware.js";
-import { badRequest, conflict, notFound, validationError } from "./errors.js";
+import { badRequest, conflict, forbidden, notFound, validationError } from "./errors.js";
 
 export interface UsersRouteDeps {
   authService: AuthService;
   userStore: UserStore;
+  accountService: AccountService;
 }
 
 /** 管理视图：含时间戳，但绝不包含 passwordHash。 */
@@ -38,6 +49,14 @@ function readString(body: unknown, key: string): string {
   return "";
 }
 
+/** 角色原样透传给服务：undefined 表示缺省，其余非法值由服务拒绝。 */
+function readRawRole(body: unknown): Role | undefined {
+  if (body && typeof body === "object") {
+    return (body as Record<string, unknown>).role as Role | undefined;
+  }
+  return undefined;
+}
+
 export function createUsersRouter(deps: UsersRouteDeps): Router {
   const router = Router();
   const requireUser = requireAuth(deps.authService);
@@ -56,47 +75,44 @@ export function createUsersRouter(deps: UsersRouteDeps): Router {
 
   router.post("/users", async (req, res, next) => {
     try {
-      const username = readString(req.body, "username");
-      const password = readString(req.body, "password");
-      if (!isValidUsername(username)) {
-        return next(validationError("用户名不合法：3–64 位字母/数字/点/下划线/连字符。"));
-      }
-      if (!isValidPassword(password)) {
-        return next(validationError("初始密码长度需在 8–128 位之间。"));
-      }
-      const passwordHash = await hashPassword(password);
-      const user = await deps.userStore.create({ username, passwordHash, role: "user" });
-      logger.info(`创建用户：id=${user.id}`);
+      const user = await deps.accountService.create(getCurrentUser(res), {
+        username: readString(req.body, "username"),
+        password: readString(req.body, "password"),
+        role: readRawRole(req.body),
+      });
       res.status(201).json(toAccountView(user));
     } catch (err) {
-      if (err instanceof UsernameExistsError) return next(conflict("用户名已存在。"));
+      if (err instanceof AccountForbiddenError) return next(forbidden(err.message));
+      if (
+        err instanceof InvalidUsernameError ||
+        err instanceof InvalidPasswordError ||
+        err instanceof InvalidRoleError
+      ) {
+        return next(validationError(err.message));
+      }
+      if (err instanceof AccountUsernameExistsError) return next(conflict(err.message));
       next(err);
     }
   });
 
   router.patch("/users/:id/role", async (req, res, next) => {
     try {
-      const operator = getCurrentUser(res);
       const role = readString(req.body, "role");
       if (role !== "admin" && role !== "user") {
         return next(validationError("角色必须是 admin 或 user。"));
       }
-      const target = await deps.userStore.getById(req.params.id);
-      if (!target) return next(notFound("用户不存在。"));
 
-      if (target.role === "admin" && role === "user") {
-        const admins = (await deps.userStore.list()).filter((user) => user.role === "admin");
-        if (admins.length <= 1) {
-          return next(badRequest("不能撤销最后一名管理员。"));
-        }
-      }
-
-      const updated = await deps.userStore.setRole(target.id, role as Role);
-      // 角色变更即时生效；撤销管理员/变更角色均吊销该用户全部令牌（data-model 会话规则）。
-      deps.authService.revokeUserTokens(target.id);
-      logger.info(`权限变更：operator=${operator.id} target=${target.id} role=${role}`);
+      // 权限、本人降权、最后管理员与写入均由服务在同一仓库临界区完成；
+      // 路由只映射领域错误并输出脱敏账号视图。
+      const updated = await deps.accountService.setRole(getCurrentUser(res), req.params.id, role);
       res.json(toAccountView(updated));
     } catch (err) {
+      if (err instanceof AccountForbiddenError) return next(forbidden(err.message));
+      if (err instanceof AccountTargetNotFoundError) return next(notFound(err.message));
+      if (err instanceof SelfDemotionError || err instanceof LastAdminError) {
+        return next(badRequest(err.message));
+      }
+      if (err instanceof InvalidRoleError) return next(validationError(err.message));
       next(err);
     }
   });

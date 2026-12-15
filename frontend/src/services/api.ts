@@ -130,6 +130,34 @@ export async function getConversationMessages(id: string): Promise<ConversationM
   return data.messages;
 }
 
+export async function requestConversationTitle(
+  id: string,
+  options: { keepalive?: boolean } = {},
+): Promise<ConversationSummary> {
+  const res = await authFetch(`${BASE}/conversations/${id}/title`, {
+    method: "POST",
+    keepalive: options.keepalive,
+  });
+  if (!res.ok) throw new Error(await errorText(res));
+  const data = (await res.json()) as { summary: ConversationSummary };
+  return data.summary;
+}
+
+export async function renameConversation(id: string, title: string): Promise<ConversationSummary> {
+  const res = await authFetch(`${BASE}/conversations/${id}/title`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title }),
+  });
+  if (!res.ok) throw new Error(await errorText(res));
+  const data = (await res.json()) as { summary: ConversationSummary };
+  return data.summary;
+}
+
+export async function retryConversationTitle(id: string): Promise<ConversationSummary> {
+  return requestConversationTitle(id);
+}
+
 export async function listItineraries(): Promise<ItinerarySummary[]> {
   const res = await authFetch(`${BASE}/itineraries`);
   if (!res.ok) throw new Error(await errorText(res));

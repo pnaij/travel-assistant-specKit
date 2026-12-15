@@ -1,23 +1,31 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { createUser, listUsers, resetUserPassword, setUserRole } from "../../services/auth.api";
-import type { UserAccount } from "../../types";
+import type { Role, User, UserAccount } from "../../types";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 
-export default function UserAdmin() {
+const SELF_DEMOTION_NOTE_ID = "self-role-demotion-note";
+
+export default function UserAdmin({ currentUser }: { currentUser: User }) {
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [newUsername, setNewUsername] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [newRole, setNewRole] = useState<Role>("user");
+  const [submitting, setSubmitting] = useState(false);
   const [resetPasswords, setResetPasswords] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  /** 本地成功写入的版本号：较早发出的列表刷新不得覆盖更新的本地结果。 */
+  const mutationVersion = useRef(0);
 
   const refresh = useCallback(async () => {
+    const version = mutationVersion.current;
     try {
-      setUsers(await listUsers());
+      const nextUsers = await listUsers();
+      if (mutationVersion.current === version) setUsers(nextUsers);
     } catch (err) {
-      setError((err as Error).message);
+      if (mutationVersion.current === version) setError((err as Error).message);
     }
   }, []);
 
@@ -27,16 +35,26 @@ export default function UserAdmin() {
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
     setError(null);
     setMessage(null);
     try {
-      await createUser(newUsername, newPassword);
+      const created = await createUser(newUsername, newPassword, newRole);
+      mutationVersion.current += 1;
+      setUsers((prev) =>
+        prev.some((user) => user.id === created.id)
+          ? prev.map((user) => (user.id === created.id ? created : user))
+          : [...prev, created],
+      );
       setNewUsername("");
       setNewPassword("");
-      setMessage(`已创建用户 ${newUsername.trim()}`);
-      await refresh();
+      setNewRole("user");
+      setMessage(`已创建用户 ${created.username}`);
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -45,6 +63,7 @@ export default function UserAdmin() {
     setMessage(null);
     try {
       await setUserRole(id, role);
+      mutationVersion.current += 1;
       await refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -94,8 +113,23 @@ export default function UserAdmin() {
             className="w-44"
           />
         </div>
-        <Button type="submit" disabled={!newUsername.trim() || newPassword.length < 8}>
-          创建用户
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-muted-foreground">角色</span>
+          <select
+            value={newRole}
+            onChange={(event) => setNewRole(event.target.value as Role)}
+            aria-label="新用户角色"
+            className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+          >
+            <option value="user">普通用户</option>
+            <option value="admin">管理员</option>
+          </select>
+        </div>
+        <Button
+          type="submit"
+          disabled={submitting || !newUsername.trim() || newPassword.length < 8}
+        >
+          {submitting ? "创建中…" : "创建用户"}
         </Button>
       </form>
 
@@ -117,37 +151,63 @@ export default function UserAdmin() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {users.map((user) => (
-              <TableRow key={user.id}>
-                <TableCell>{user.username}</TableCell>
-                <TableCell>{user.role === "admin" ? "管理员" : "普通用户"}</TableCell>
-                <TableCell>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => handleSetRole(user.id, user.role === "admin" ? "user" : "admin")}
-                  >
-                    {user.role === "admin" ? "降为普通用户" : "设为管理员"}
-                  </Button>
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      type="password"
-                      value={resetPasswords[user.id] ?? ""}
-                      onChange={(event) =>
-                        setResetPasswords((prev) => ({ ...prev, [user.id]: event.target.value }))
+            {users.map((user) => {
+              const isSelf = user.id === currentUser.id;
+              const selfCannotDemote = isSelf && user.role === "admin";
+              return (
+                <TableRow key={user.id}>
+                  <TableCell>
+                    {user.username}
+                    {isSelf ? (
+                      <span className="ml-2 rounded-full border px-1.5 py-0.5 text-xs text-muted-foreground">
+                        当前账号
+                      </span>
+                    ) : null}
+                  </TableCell>
+                  <TableCell>{user.role === "admin" ? "管理员" : "普通用户"}</TableCell>
+                  <TableCell>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={selfCannotDemote}
+                      aria-describedby={selfCannotDemote ? SELF_DEMOTION_NOTE_ID : undefined}
+                      onClick={() =>
+                        handleSetRole(user.id, user.role === "admin" ? "user" : "admin")
                       }
-                      aria-label={`重置 ${user.username} 的密码`}
-                      className="w-36"
-                    />
-                    <Button type="button" variant="outline" onClick={() => handleReset(user.id)}>
-                      重置
+                    >
+                      {user.role === "admin" ? "降为普通用户" : "设为管理员"}
                     </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
+                    {selfCannotDemote ? (
+                      <p
+                        id={SELF_DEMOTION_NOTE_ID}
+                        className="m-0 mt-1 text-xs text-muted-foreground"
+                      >
+                        不能将自己降为普通用户
+                      </p>
+                    ) : null}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="password"
+                        value={resetPasswords[user.id] ?? ""}
+                        onChange={(event) =>
+                          setResetPasswords((prev) => ({
+                            ...prev,
+                            [user.id]: event.target.value,
+                          }))
+                        }
+                        aria-label={`重置 ${user.username} 的密码`}
+                        className="w-36"
+                      />
+                      <Button type="button" variant="outline" onClick={() => handleReset(user.id)}>
+                        重置
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </div>

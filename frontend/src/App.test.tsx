@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { AuthProvider } from "./auth";
@@ -9,6 +9,7 @@ import {
   getItinerary,
   listConversations,
   listItineraries,
+  requestConversationTitle,
 } from "./services/api";
 import { changePassword, fetchMe, listUsers, logout } from "./services/auth.api";
 import type { ConversationSummary, Itinerary, ItinerarySummary } from "./types";
@@ -36,6 +37,8 @@ vi.mock("./services/api", () => ({
   getItinerary: vi.fn(),
   listConversations: vi.fn().mockResolvedValue([]),
   getConversationMessages: vi.fn(),
+  requestConversationTitle: vi.fn(),
+  renameConversation: vi.fn(),
 }));
 
 const conversation: ConversationSummary = {
@@ -43,6 +46,9 @@ const conversation: ConversationSummary = {
   itineraryId: null,
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",
+  title: null,
+  titleSource: null,
+  titleStatus: "pending",
 };
 
 const itinerary: Itinerary = {
@@ -178,7 +184,9 @@ describe("侧边栏布局与单一视图（US1）", () => {
     fireEvent.click(screen.getByRole("button", { name: "我的行程" }));
     expect(await screen.findByText("暂无行程")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
+    });
     expect(chatInput()).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "聊天" })).toHaveAttribute("aria-current", "page");
   });
@@ -267,5 +275,28 @@ describe("角色控权与账户操作（US4）", () => {
     // 失效页面（侧边栏 / 改密视图）不再残留。
     expect(screen.queryByRole("complementary", { name: "侧边栏" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "修改密码" })).not.toBeInTheDocument();
+  });
+
+  it("登出前通过 keepalive 标题命令离开当前会话，但不等模型完成", async () => {
+    vi.mocked(getConversationMessages).mockResolvedValue([
+      { role: "user", text: "想去北京", ts: "2026-12-01T00:00:00.000Z" },
+    ]);
+    vi.mocked(getItinerary).mockResolvedValue(null);
+    vi.mocked(requestConversationTitle).mockResolvedValue({
+      ...conversation,
+      titleStatus: "generating",
+    });
+    vi.mocked(logout).mockResolvedValue(undefined);
+
+    await renderAs("user", [conversation]);
+    fireEvent.click(screen.getByRole("button", { name: /继续会话/ }));
+    expect(await screen.findByText("想去北京")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "登出" }));
+    await waitFor(() => {
+      expect(requestConversationTitle).toHaveBeenCalledWith("c1", { keepalive: true });
+      expect(logout).toHaveBeenCalled();
+    });
+    expect(await screen.findByRole("heading", { name: "登录" })).toBeInTheDocument();
   });
 });

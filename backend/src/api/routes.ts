@@ -3,13 +3,17 @@ import { Router } from "express";
 import { normalizeTripSeed } from "../agent/context.js";
 import type { ConversationMessage, Itinerary } from "../domain/types.js";
 import type { AuthService } from "../services/auth/auth.service.js";
+import type {
+  ChatWriteCoordinator,
+  TitleService,
+} from "../services/conversations/title.service.js";
 import { runTurn } from "../services/itinerary/itinerary.service.js";
 import { stripItineraryFence } from "../services/itinerary/itinerary.service.js";
 import type { ItineraryService } from "../services/itinerary/itinerary.service.js";
 import type { ConversationStore } from "../storage/conversation.store.js";
 import type { EncryptedStore } from "../storage/index.js";
 import { getCurrentUser, requireAuth } from "./auth.middleware.js";
-import { badRequest, notFound } from "./errors.js";
+import { badRequest, notFound, validationError } from "./errors.js";
 
 export interface RouteDeps {
   createAgent: (opts: {
@@ -21,6 +25,8 @@ export interface RouteDeps {
   store: EncryptedStore;
   authService: AuthService;
   conversationStore: ConversationStore;
+  titleService: TitleService;
+  chatWriteCoordinator: ChatWriteCoordinator;
 }
 
 /** 进程内活跃会话：持有 Pi Agent 用于连续流转发，重启后由持久化历史重建。 */
@@ -87,9 +93,47 @@ export function createRouter(deps: RouteDeps): Router {
   router.get("/conversations", requireUser, async (_req, res, next) => {
     try {
       const user = getCurrentUser(res);
-      const conversations = await deps.conversationStore.listByUser(user.id);
+      const summaries = await deps.conversationStore.listByUser(user.id);
+      const conversations = summaries.map((summary) => deps.titleService.projectSummary(summary));
       res.json({ conversations });
     } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post("/conversations/:id/title", requireUser, async (req, res, next) => {
+    try {
+      const user = getCurrentUser(res);
+      const result = await deps.titleService.requestTitle(user.id, req.params.id as string);
+      res.status(result.status).json({ summary: result.summary });
+    } catch (err) {
+      if (err instanceof Error && err.name === "TitleNotFoundError") {
+        return next(notFound(err.message));
+      }
+      next(err);
+    }
+  });
+
+  router.put("/conversations/:id/title", requireUser, async (req, res, next) => {
+    try {
+      const user = getCurrentUser(res);
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      if (typeof body.title !== "string") {
+        return next(validationError("title 不能为空。"));
+      }
+      const summary = await deps.titleService.putTitle(
+        user.id,
+        req.params.id as string,
+        body.title,
+      );
+      res.json({ summary });
+    } catch (err) {
+      if (err instanceof Error && err.name === "TitleNotFoundError") {
+        return next(notFound(err.message));
+      }
+      if (err instanceof Error && err.name === "TitleValidationError") {
+        return next(validationError(err.message));
+      }
       next(err);
     }
   });
@@ -157,44 +201,56 @@ export function createRouter(deps: RouteDeps): Router {
 
       const resultItinerary: { itinerary: Itinerary | null } = { itinerary: null };
 
-      await runTurn({
-        agent: session.agent,
-        store: deps.store,
-        userText: text.trim(),
-        userId: user.id,
-        existingItinerary: existing,
-        signal: controller.signal,
-        emit: (event) => {
-          switch (event.type) {
-            case "token":
-              writeEvent("token", { delta: event.delta });
-              break;
-            case "itinerary":
-              resultItinerary.itinerary = event.itinerary;
-              writeEvent("itinerary", { itinerary: event.itinerary });
-              break;
-            case "error":
-              writeEvent("error", { message: event.message });
-              break;
-            case "done":
-              writeEvent("done", { itineraryId: event.itineraryId });
-              break;
-          }
-        },
-      });
+      const settleChatWrite = deps.chatWriteCoordinator.begin(conversation.id);
+      try {
+        await runTurn({
+          agent: session.agent,
+          store: deps.store,
+          userText: text.trim(),
+          userId: user.id,
+          existingItinerary: existing,
+          signal: controller.signal,
+          emit: (event) => {
+            switch (event.type) {
+              case "token":
+                writeEvent("token", { delta: event.delta });
+                break;
+              case "itinerary":
+                resultItinerary.itinerary = event.itinerary;
+                writeEvent("itinerary", { itinerary: event.itinerary });
+                break;
+              case "error":
+                writeEvent("error", { message: event.message });
+                break;
+              case "done":
+                writeEvent("done", { itineraryId: event.itineraryId });
+                break;
+            }
+          },
+        });
 
-      // 已中止的轮次不落盘：不追加不完整的助手文本，前端保留已生成部分即可。
-      if (!aborted) {
-        if (resultItinerary.itinerary) session.itineraryId = resultItinerary.itinerary.id;
+        // 已中止的轮次不落盘：不追加不完整的助手文本，前端保留已生成部分即可。
+        if (!aborted) {
+          if (resultItinerary.itinerary) session.itineraryId = resultItinerary.itinerary.id;
 
-        // 把脱敏历史落盘：消息正文加密，跨登录/重启可续。
-        conversation.messages = projectMessages(session.agent.state.messages);
-        conversation.itineraryId = session.itineraryId;
-        conversation.updatedAt = new Date().toISOString();
-        await deps.conversationStore.save(conversation);
+          // 使用原子 update 合并消息与行程，避免覆盖并发生成的标题字段。
+          const nextMessages = projectMessages(session.agent.state.messages);
+          await deps.conversationStore.update(conversation.id, (current) => {
+            if (current.userId !== user.id) return null;
+            return {
+              ...current,
+              messages: nextMessages,
+              itineraryId: session.itineraryId,
+              updatedAt: new Date().toISOString(),
+            };
+          });
+        }
+
+        finish();
+      } finally {
+        // 无论成功/打断/异常，都释放等待标题任务的聊天写盘屏障。
+        settleChatWrite();
       }
-
-      finish();
     } catch (err) {
       next(err);
     }

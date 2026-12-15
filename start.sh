@@ -51,9 +51,19 @@ echo "按 Ctrl+C 停止全部服务。"
 
 status=0
 while kill -0 "$backend_pid" 2>/dev/null && kill -0 "$frontend_pid" 2>/dev/null; do
-  sleep 1 &
-  wait "$!" 2>/dev/null || break
+  sleep 1
 done
 
-wait "$backend_pid" 2>/dev/null || status=$?
+if ! kill -0 "$backend_pid" 2>/dev/null; then
+  wait "$backend_pid" 2>/dev/null
+  status=$?
+fi
+
+if ! kill -0 "$frontend_pid" 2>/dev/null; then
+  front_status=0
+  wait "$frontend_pid" 2>/dev/null || front_status=$?
+  [ "$status" -eq 0 ] && status=$front_status
+fi
+
+cleanup
 exit "$status"

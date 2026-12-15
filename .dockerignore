@@ -1,0 +1,12 @@
+node_modules/
+dist/
+build/
+coverage/
+.git/
+.gitignore
+Dockerfile*
+.dockerignore
+*.log*
+.env*
+.superpowers/
+.DS_Store

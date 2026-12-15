@@ -10,6 +10,14 @@ import type { Env } from "./config/env.js";
 import { createAmapClient } from "./services/amap/amap.js";
 import { createAuthService } from "./services/auth/auth.service.js";
 import { createUserStore, isValidUsername } from "./services/auth/user.store.js";
+import {
+  type TitleGenerator,
+  createPiTitleGenerator,
+} from "./services/conversations/pi-title-generator.js";
+import {
+  createChatWriteCoordinator,
+  createTitleService,
+} from "./services/conversations/title.service.js";
 import { hashPassword } from "./services/crypto/password.js";
 import type { HttpClientLike } from "./services/http/client.js";
 import { HttpClient } from "./services/http/client.js";
@@ -17,6 +25,7 @@ import { createItineraryService } from "./services/itinerary/itinerary.service.j
 import { buildModels } from "./services/llm/models.js";
 import { logger } from "./services/logging.js";
 import { createQWeatherClient } from "./services/qweather/qweather.js";
+import { createAccountService } from "./services/users/account.service.js";
 import { createConversationStore } from "./storage/conversation.store.js";
 import { createEncryptedStore } from "./storage/index.js";
 
@@ -26,6 +35,8 @@ export interface BuildAppOptions {
   httpClient?: HttpClientLike;
   /** 测试时可注入 Agent 工厂（faux 模型），覆盖默认的 DeepSeek 装配。 */
   createAgent?: RouteDeps["createAgent"];
+  /** 测试时可注入 fake 标题生成器。 */
+  titleGenerator?: TitleGenerator;
 }
 
 /** 空库且已配置引导账密时创建首位管理员；未配置则跳过（系统无账号可用）。 */
@@ -69,9 +80,19 @@ export async function buildApp(options: BuildAppOptions): Promise<Express> {
   const itineraryService = createItineraryService(store);
   const userStore = createUserStore({ dataDir: env.dataDir, keyBase64: env.travelEncryptionKey });
   const authService = createAuthService({ userStore });
+  const accountService = createAccountService({
+    userStore,
+    revokeUserTokens: (userId) => authService.revokeUserTokens(userId),
+  });
   const conversationStore = createConversationStore({
     dataDir: env.dataDir,
     keyBase64: env.travelEncryptionKey,
+  });
+  const chatWriteCoordinator = createChatWriteCoordinator();
+  const titleService = createTitleService({
+    conversationStore,
+    titleGenerator: options.titleGenerator ?? createPiTitleGenerator(),
+    waitForChatWrite: (conversationId) => chatWriteCoordinator.wait(conversationId),
   });
 
   const makeAgent: RouteDeps["createAgent"] =
@@ -102,7 +123,7 @@ export async function buildApp(options: BuildAppOptions): Promise<Express> {
   const app = express();
   app.use(express.json());
   app.use("/api", createAuthRouter({ authService, userStore }));
-  app.use("/api", createUsersRouter({ authService, userStore }));
+  app.use("/api", createUsersRouter({ authService, userStore, accountService }));
   app.use(
     "/api",
     createRouter({
@@ -111,6 +132,8 @@ export async function buildApp(options: BuildAppOptions): Promise<Express> {
       store,
       authService,
       conversationStore,
+      titleService,
+      chatWriteCoordinator,
     }),
   );
   app.use(errorHandler);

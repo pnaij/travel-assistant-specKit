@@ -65,6 +65,9 @@ export interface ConversationSummary {
   itineraryId: string | null;
   createdAt: string;
   updatedAt: string;
+  title: string | null;
+  titleSource: TitleSource | null;
+  titleStatus: TitleStatus;
 }
 
 export interface ConversationMessage {
@@ -81,3 +84,7 @@ export type View = "chat" | "itineraries" | "itinerary-detail" | "change-passwor
  * `thinking` 指已发送、尚未收到首个正文 token；首个 token 到达后进入 `streaming`。
  */
 export type GenerationPhase = "idle" | "thinking" | "streaming";
+
+export type TitleSource = "auto" | "manual";
+
+export type TitleStatus = "pending" | "generating" | "ready" | "failed";

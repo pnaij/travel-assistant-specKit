@@ -99,8 +99,12 @@ export async function listUsers(): Promise<UserAccount[]> {
   return data.users;
 }
 
-export async function createUser(username: string, password: string): Promise<UserAccount> {
-  const res = await postJson("/users", { username, password });
+export async function createUser(
+  username: string,
+  password: string,
+  role?: Role,
+): Promise<UserAccount> {
+  const res = await postJson("/users", { username, password, role });
   if (!res.ok) throw new Error(await errorText(res));
   return (await res.json()) as UserAccount;
 }

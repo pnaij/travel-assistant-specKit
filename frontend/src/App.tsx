@@ -24,6 +24,7 @@ export default function App() {
   }, []);
 
   function navigate(next: View) {
+    if (next !== view) void chatRef.current?.leaveConversation();
     if (next !== "itinerary-detail") setSelectedItineraryId(null);
     setView(next);
   }
@@ -48,6 +49,22 @@ export default function App() {
     chatRef.current?.clearItinerary(id);
   }, []);
 
+  const retryConversationTitle = useCallback((conversation: ConversationSummary) => {
+    void chatRef.current?.retryTitle(conversation.id);
+  }, []);
+
+  const renameConversationTitle = useCallback(
+    (conversation: ConversationSummary, title: string) => {
+      void chatRef.current?.renameTitle(conversation.id, title);
+    },
+    [],
+  );
+
+  async function handleLogout() {
+    await chatRef.current?.leaveConversation({ keepalive: true });
+    await logout();
+  }
+
   if (loading) return null;
   if (!user) return <Login />;
 
@@ -55,14 +72,15 @@ export default function App() {
     <div className="flex min-h-screen bg-background">
       <Sidebar
         view={view}
-        username={user.username}
-        role={user.role}
+        user={user}
         conversations={conversations}
         conversationId={conversationId}
         onNavigate={navigate}
         onNewConversation={newConversation}
         onOpenConversation={openConversation}
-        onLogout={() => void logout()}
+        onRetryTitle={retryConversationTitle}
+        onRename={renameConversationTitle}
+        onLogout={() => void handleLogout()}
       />
 
       {/* 主内容区：一次只渲染一个当前视图；聊天视图常驻挂载，仅用 hidden 隐藏以保活。 */}
@@ -86,7 +104,7 @@ export default function App() {
 
           {view === "change-password" ? <ChangePassword onClose={() => navigate("chat")} /> : null}
 
-          {view === "user-admin" && user.role === "admin" ? <UserAdmin /> : null}
+          {view === "user-admin" && user.role === "admin" ? <UserAdmin currentUser={user} /> : null}
         </div>
       </main>
     </div>
